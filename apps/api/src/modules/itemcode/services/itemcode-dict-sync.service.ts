@@ -234,6 +234,8 @@ export class ItemcodeDictSyncService {
         : null;
       // 人员主档批 2：字典项带 personExtId 时写入 person_ext_id（旧字典无该字段 → 保持原值不动）
       const personData = e.personExtId != null ? { personExtId: e.personExtId } : {};
+      // 组织人员主数据收口 P0：字典项带 wecomUserid 时写入（旧字典无该字段 → 保持原值不动）
+      const wecomData = e.wecomUserid ? { wecomUserid: e.wecomUserid } : {};
       const data = {
         salerCode: e.salerCode,
         name: e.name,
@@ -245,6 +247,7 @@ export class ItemcodeDictSyncService {
         isActive: sourceActive(e.status),
         sourceUpdatedAt: parseSourceTime(e.updateTime),
         ...personData,
+        ...wecomData,
       };
       await this.prisma.storeStaff.upsert({
         where: { externalId: e.externalId },

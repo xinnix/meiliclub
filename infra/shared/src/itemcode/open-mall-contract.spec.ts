@@ -17,6 +17,7 @@ import {
   EXAMPLE_GUIDE_OVERVIEW_RESPONSE,
   EXAMPLE_GUIDE_STORES_RESPONSE,
   EXAMPLE_INSPECT_RESULT,
+  EXAMPLE_PERSON_MAP_PAGE,
   EXAMPLE_PRODUCTS_PAGE,
   EXAMPLE_NOTIFY_STAFF_WECOM_REQUEST,
   EXAMPLE_NOTIFY_STAFF_WECOM_RESPONSE,
@@ -40,6 +41,10 @@ import {
   OPEN_MALL_SCOPES,
   OPEN_WRITE_ENDPOINTS,
   OPEN_WRITE_SCOPES,
+  PERSON_MAP_ENDPOINT,
+  PersonMapItemSchema,
+  PersonMapPageSchema,
+  PersonMapQuerySchema,
   InspectResultSchema,
   ProductsPageSchema,
   QUERY_ENDPOINTS,
@@ -533,5 +538,57 @@ describe('人员主档批 2 契约可选字段（向后兼容）', () => {
         `personExtId=${JSON.stringify(bad)} 应被拒`,
       ).toBe(false);
     }
+  });
+});
+
+describe('组织人员主数据收口 P0 契约可选字段（向后兼容）', () => {
+  it('experts 字典 wecomUserid 可选：旧字典缺省仍通过，带字符串通过，非字符串拒绝', () => {
+    const base = EXAMPLE_EXPERTS_PAGE.items[0];
+    expect(ExpertsPageSchema.parse({ items: [base], hasMore: false }).items[0].wecomUserid).toBe(
+      undefined,
+    );
+    expect(
+      ExpertsPageSchema.parse({
+        items: [{ ...base, wecomUserid: 'wangxl' }],
+        hasMore: false,
+      }).items[0].wecomUserid,
+    ).toBe('wangxl');
+    for (const bad of [123, null, {}]) {
+      expect(
+        ExpertsPageSchema.safeParse({ items: [{ ...base, wecomUserid: bad }], hasMore: false })
+          .success,
+        `wecomUserid=${JSON.stringify(bad)} 应被拒`,
+      ).toBe(false);
+    }
+  });
+
+  it('dealers 字典 wecomDeptId 可选：旧字典缺省仍通过，带字符串通过，非字符串拒绝', () => {
+    const base = EXAMPLE_DEALERS_PAGE.items[0];
+    expect(DealersPageSchema.parse({ items: [base], hasMore: false }).items[0].wecomDeptId).toBe(
+      undefined,
+    );
+    expect(
+      DealersPageSchema.parse({
+        items: [{ ...base, wecomDeptId: '12' }],
+        hasMore: false,
+      }).items[0].wecomDeptId,
+    ).toBe('12');
+    for (const bad of [12, null]) {
+      expect(
+        DealersPageSchema.safeParse({ items: [{ ...base, wecomDeptId: bad }], hasMore: false })
+          .success,
+        `wecomDeptId=${JSON.stringify(bad)} 应被拒`,
+      ).toBe(false);
+    }
+  });
+
+  it('person_map 分页契约：端点路径 + 示例恒过 schema', () => {
+    expect(PERSON_MAP_ENDPOINT).toBe('/open/mall/query/person_map');
+    expect(PersonMapPageSchema.parse(EXAMPLE_PERSON_MAP_PAGE)).toEqual(EXAMPLE_PERSON_MAP_PAGE);
+    expect(PersonMapQuerySchema.parse({ cursor: 'c1', pageSize: 100 })).toEqual({
+      cursor: 'c1',
+      pageSize: 100,
+    });
+    expect(PersonMapItemSchema.safeParse({ personId: 0 }).success).toBe(false);
   });
 });

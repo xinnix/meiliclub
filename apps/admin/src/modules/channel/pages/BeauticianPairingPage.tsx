@@ -38,12 +38,14 @@ import { BeauticianHandoverModal } from '../components/BeauticianHandoverModal';
  * 报表口径与 channel.pairingReport 一致（已配对/未配对/原因分布）。
  */
 
-type MatchType = 'AUTO_PHONE' | 'AUTO_PERSON' | 'AUTO_WECOM_LOGIN' | 'MANUAL';
+type MatchType = 'AUTO_PERSON' | 'AUTO_WECOM_ID' | 'AUTO_PHONE' | 'AUTO_WECOM_LOGIN' | 'MANUAL';
 type UnpairedReason =
   | 'NO_PHONE'
   | 'NO_EMPLOYEE_MATCH'
   | 'AMBIGUOUS_PHONE'
   | 'AMBIGUOUS_PERSON'
+  | 'AMBIGUOUS_WECOM_ID'
+  | 'EMPLOYEE_OCCUPIED'
   | 'MATCH_AVAILABLE';
 
 interface PairingEmployee {
@@ -90,16 +92,19 @@ interface PhoneSyncResult {
 }
 
 const REASON_LABELS: Record<UnpairedReason, { label: string; color: string }> = {
-  NO_PHONE: { label: '缺手机号', color: 'default' },
+  NO_PHONE: { label: '缺身份键', color: 'default' },
   NO_EMPLOYEE_MATCH: { label: '未命中企微成员', color: 'warning' },
   AMBIGUOUS_PHONE: { label: '同号多成员（歧义）', color: 'error' },
   AMBIGUOUS_PERSON: { label: '人员主档多成员（歧义）', color: 'error' },
+  AMBIGUOUS_WECOM_ID: { label: '企微 ID 多成员（歧义）', color: 'error' },
+  EMPLOYEE_OCCUPIED: { label: '已配对员工被占用', color: 'volcano' },
   MATCH_AVAILABLE: { label: '可自动配对（待执行）', color: 'processing' },
 };
 
 const MATCH_TYPE_LABELS: Record<MatchType, { label: string; color: string }> = {
-  AUTO_PHONE: { label: '自动（手机号）', color: 'green' },
   AUTO_PERSON: { label: '自动（人员主档）', color: 'purple' },
+  AUTO_WECOM_ID: { label: '自动（企微 ID）', color: 'geekblue' },
+  AUTO_PHONE: { label: '自动（手机号）', color: 'green' },
   AUTO_WECOM_LOGIN: { label: '企微登录', color: 'cyan' },
   MANUAL: { label: '手动指认', color: 'blue' },
 };
@@ -164,6 +169,8 @@ export function BeauticianPairingPage() {
       NO_EMPLOYEE_MATCH: 0,
       AMBIGUOUS_PHONE: 0,
       AMBIGUOUS_PERSON: 0,
+      AMBIGUOUS_WECOM_ID: 0,
+      EMPLOYEE_OCCUPIED: 0,
       MATCH_AVAILABLE: 0,
     };
     for (const item of data?.unpaired ?? []) counts[item.reason]++;
@@ -483,7 +490,7 @@ export function BeauticianPairingPage() {
         </Col>
         <Col span={6}>
           <Card>
-            <Statistic title="缺手机号" value={reasonCounts.NO_PHONE} />
+            <Statistic title="缺身份键" value={reasonCounts.NO_PHONE} />
           </Card>
         </Col>
       </Row>
@@ -491,13 +498,14 @@ export function BeauticianPairingPage() {
       <Alert
         type="info"
         showIcon
-        message="配对钥匙是手机号或人员主档 person_ext_id：StoreStaff.phone ↔ Employee.phone、StoreStaff.person_ext_id ↔ Employee.person_ext_id；员工企微登录后也会按企微 userid 自动配对。自动配对只处理唯一命中；同号/同主档多成员不猜，请手工指认。"
+        message="配对优先级：人员主档 person_ext_id → 企微 userid → 手机号；员工企微登录后也会按企微 userid 自动配对。自动配对只处理唯一命中且员工未被占用；多命中/已占用不猜，请手工指认。"
         description={
           <span>
-            未配对原因分布：缺手机号 {reasonCounts.NO_PHONE} · 未命中企微成员{' '}
+            未配对原因分布：缺身份键 {reasonCounts.NO_PHONE} · 未命中企微成员{' '}
             {reasonCounts.NO_EMPLOYEE_MATCH} · 同号多成员 {reasonCounts.AMBIGUOUS_PHONE} ·
-            人员主档多成员 {reasonCounts.AMBIGUOUS_PERSON} · 可自动配对{' '}
-            {reasonCounts.MATCH_AVAILABLE}
+            人员主档多成员 {reasonCounts.AMBIGUOUS_PERSON} · 企微 ID 多成员{' '}
+            {reasonCounts.AMBIGUOUS_WECOM_ID} · 已配对员工被占用 {reasonCounts.EMPLOYEE_OCCUPIED} ·
+            可自动配对 {reasonCounts.MATCH_AVAILABLE}
           </span>
         }
       />

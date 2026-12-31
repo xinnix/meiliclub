@@ -11,7 +11,12 @@ import {
   Typography,
   message,
 } from 'antd';
-import { ReloadOutlined, SafetyCertificateOutlined, SyncOutlined } from '@ant-design/icons';
+import {
+  ReloadOutlined,
+  SafetyCertificateOutlined,
+  SyncOutlined,
+  UserSwitchOutlined,
+} from '@ant-design/icons';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { LooseValue } from '../../../types/api';
 
@@ -58,6 +63,17 @@ interface ProbeResult {
   error: { code: string; message: string } | null;
 }
 
+/** 人员主档对账出参（形状见 api PersonMasterSyncOutcome；admin 侧 AppRouter 为 any，本地声明） */
+interface PersonMasterOutcome {
+  skippedReason?: string;
+  pages: number;
+  scanned: number;
+  filled: number;
+  kept: number;
+  conflict: number;
+  manual: unknown[];
+}
+
 const DICT_LABELS: Record<string, string> = {
   dealers: '经销商 / 门店',
   experts: '美容师',
@@ -87,6 +103,7 @@ export function ItemcodeSyncStatusPage() {
   const [data, setData] = useState<SyncStatusView | null>(null);
   const [syncing, setSyncing] = useState<string | null>(null);
   const [probing, setProbing] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
   const [probeResult, setProbeResult] = useState<ProbeResult | null>(null);
 
   const load = useCallback(async () => {
@@ -148,6 +165,27 @@ export function ItemcodeSyncStatusPage() {
     [trpcClient, load],
   );
 
+  const reconcilePersonMaster = useCallback(async () => {
+    setReconciling(true);
+    try {
+      const outcome: PersonMasterOutcome = await trpcClient.itemcode.reconcilePersonMaster.mutate();
+      if (outcome.skippedReason) {
+        message.warning(`已跳过：${outcome.skippedReason}`);
+      } else {
+        message.success(
+          `人员主档对账完成：扫描 ${outcome.scanned}，补空 ${outcome.filled}，保留 ${outcome.kept}，冲突/人工清单 ${outcome.manual.length} 条`,
+        );
+      }
+    } catch (e) {
+      Modal.error({
+        title: '人员主档对账失败',
+        content: e instanceof Error ? e.message : String(e),
+      });
+    } finally {
+      setReconciling(false);
+    }
+  }, [trpcClient]);
+
   if (loading && !data) {
     return (
       <div style={{ textAlign: 'center', padding: 48 }}>
@@ -163,6 +201,13 @@ export function ItemcodeSyncStatusPage() {
           一物一码 · 同步状态
         </Typography.Title>
         <Space>
+          <Button
+            icon={<UserSwitchOutlined />}
+            loading={reconciling}
+            onClick={() => void reconcilePersonMaster()}
+          >
+            人员主档对账
+          </Button>
           <Button
             icon={<SafetyCertificateOutlined />}
             loading={probing}

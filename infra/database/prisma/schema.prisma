@@ -3096,6 +3096,7 @@ model StoreStaff {
   isActive        Boolean   @default(true)
   employeeId      String?   @map("employee_id") // 配对的企微成员（手机号自动配对 / admin 指认；A-P3）
   personExtId     Int?      @map("person_ext_id") // 一物一码人员主档 base_person.id（专家字典/回填补；可空，只增列不动旧键）
+  wecomUserid     String?   @map("wecom_userid") // 企微成员 userid（专家字典同步；身份属性，非跨系统主键；可空）
   sourceUpdatedAt DateTime? @map("source_updated_at")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
@@ -3109,6 +3110,7 @@ model StoreStaff {
   @@index([phone])
   @@index([employeeId])
   @@index([personExtId])
+  @@index([wecomUserid])
   @@map("channel_store_staff")
 }
 

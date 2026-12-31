@@ -12,7 +12,9 @@ export type UnpairedReason =
   | 'NO_EMPLOYEE_MATCH'
   | 'AMBIGUOUS_PHONE'
   | 'AMBIGUOUS_PERSON'
-  | 'MATCH_AVAILABLE'; // 手机号或人员主档已唯一命中，等自动配对执行
+  | 'AMBIGUOUS_WECOM_ID'
+  | 'EMPLOYEE_OCCUPIED'
+  | 'MATCH_AVAILABLE'; // 唯一命中且员工空闲，等自动配对执行
 
 export interface UnpairedStaffItem {
   id: string;
@@ -26,7 +28,7 @@ export interface PairingReport {
   staffTotal: number;
   pairedTotal: number;
   unpairedTotal: number;
-  /** 未配对明细（含原因：无手机号 / 手机号未命中员工 / 同号多员工） */
+  /** 未配对/冲突明细（含原因：无手机号 / 未命中员工 / 多命中歧义 / 员工已被占用） */
   unpaired: UnpairedStaffItem[];
 }
 
@@ -38,12 +40,18 @@ export interface AutoPairResult {
 
 /**
  * 命中方式：
- * - AUTO_PHONE：手机号唯一命中（autoPair）；
- * - AUTO_PERSON：人员主档 person_ext_id 唯一命中（autoPair；员工未被占用）；
+ * - AUTO_PERSON：人员主档 person_ext_id 唯一命中（autoPair 首选；员工未被占用）；
+ * - AUTO_WECOM_ID：企微 userid 唯一命中（autoPair 次选；员工未被占用）；
+ * - AUTO_PHONE：手机号唯一命中（autoPair 兜底，兼容旧数据）；
  * - AUTO_WECOM_LOGIN：员工企微登录换会话时按 wecomUserid + expert extId 自动配对（StaffSessionService）；
- * - MANUAL：后台手工指认（配对表不记录来源，无法区分时按手机号 / personExtId / 企微登录身份是否一致推断）。
+ * - MANUAL：后台手工指认（配对表不记录来源，无法区分时按 personExtId / wecomUserid / 手机号 / 企微登录身份是否一致推断）。
  */
-export type PairingMatchType = 'AUTO_PHONE' | 'AUTO_PERSON' | 'AUTO_WECOM_LOGIN' | 'MANUAL';
+export type PairingMatchType =
+  | 'AUTO_PERSON'
+  | 'AUTO_WECOM_ID'
+  | 'AUTO_PHONE'
+  | 'AUTO_WECOM_LOGIN'
+  | 'MANUAL';
 
 export interface PairedStaffItem {
   id: string;
@@ -61,7 +69,7 @@ export interface PairingList {
   unpairedTotal: number;
   /** 已配对明细（含命中方式） */
   paired: PairedStaffItem[];
-  /** 未配对明细（含原因与门店名） */
+  /** 未配对/冲突明细（含原因与门店名） */
   unpaired: Array<UnpairedStaffItem & { storeName: string | null }>;
 }
 
@@ -78,11 +86,24 @@ function parseExpertExtIds(raw: unknown): number[] {
   return out;
 }
 
+/** 员工命中候选：occupied = 已被其他 StoreStaff 配对占用 */
+interface EmployeeMatch {
+  id: string;
+  occupied: boolean;
+}
+
+interface MatchMaps {
+  byPerson: Map<number, EmployeeMatch[]>;
+  byWecom: Map<string, EmployeeMatch[]>;
+  byPhone: Map<string, EmployeeMatch[]>;
+}
+
 /**
- * 美容师 ↔ 企微成员自动配对（A-P3 渠道地基）：
- * 钥匙 = 手机号（StoreStaff.phone ↔ Employee.phone）。只处理 isActive 且尚未配对的美容师，
- * 同号多员工视为歧义跳过并进报表（不猜），配不上的等 admin 手工指认（C4 UI）。
- * 手机号来源：EmployeeService.syncPhonesFromWecom（企微通讯录 user/get，需读取权限）。
+ * 美容师 ↔ 企微成员自动配对（A-P3 渠道地基；组织人员主数据收口 P0）：
+ * 口径：Mono 是组织/人员唯一真理源；personExtId 为跨系统主键，wecomUserid 为身份属性。
+ * 优先级：personExtId 唯一命中 → wecomUserid 唯一命中 → 手机号兜底（兼容旧数据）。
+ * 仅唯一命中且 Employee 未被其他 StoreStaff 占用时才配对；多命中/已占用不猜，进未配对冲突清单。
+ * 手工指认（MANUAL）仍可覆盖。
  */
 @Injectable()
 export class ChannelPairingService {
@@ -96,89 +117,95 @@ export class ChannelPairingService {
       where: {
         isActive: true,
         employeeId: null,
-        OR: [{ phone: { not: null } }, { personExtId: { not: null } }],
+        OR: [
+          { phone: { not: null } },
+          { personExtId: { not: null } },
+          { wecomUserid: { not: null } },
+        ],
       },
-      select: { id: true, name: true, phone: true, personExtId: true },
+      select: { id: true, name: true, phone: true, personExtId: true, wecomUserid: true },
     });
 
-    const phones = [...new Set(candidates.map((c) => c.phone).filter(Boolean) as string[])];
-    const employees = phones.length
-      ? await this.prisma.employee.findMany({
-          where: { phone: { in: phones } },
-          select: { id: true, phone: true },
-        })
-      : [];
-    const byPhone = new Map<string, string[]>();
-    for (const employee of employees) {
-      if (!employee.phone) continue;
-      const ids = byPhone.get(employee.phone) ?? [];
-      ids.push(employee.id);
-      byPhone.set(employee.phone, ids);
-    }
-
-    // 人员主档批 3：person_ext_id 唯一匹配 + 该 Employee 未被任何 StoreStaff 占用
-    const personExtIds = [
-      ...new Set(
-        candidates.map((c) => c.personExtId).filter((v): v is number => typeof v === 'number'),
-      ),
-    ];
-    const byPerson = new Map<number, Array<{ id: string; occupied: boolean }>>();
-    if (personExtIds.length) {
-      const personEmployees = await this.prisma.employee.findMany({
-        where: { personExtId: { in: personExtIds } },
-        select: { id: true, personExtId: true, _count: { select: { storeStaffs: true } } },
-      });
-      for (const employee of personEmployees) {
-        if (employee.personExtId == null) continue;
-        const list = byPerson.get(employee.personExtId) ?? [];
-        list.push({
-          id: employee.id,
-          occupied: (employee._count?.storeStaffs ?? 0) > 0,
-        });
-        byPerson.set(employee.personExtId, list);
-      }
-    }
+    const maps = await this.loadMatchMaps(candidates);
 
     let paired = 0;
     let pairedByPhone = 0;
     let pairedByPerson = 0;
-    /** 本轮已配对出去的员工（防多条美容师同 personExtId 重复配对同一个人） */
+    let pairedByWecom = 0;
+    /** 本轮已配对出去的员工（防多条美容师同 personExtId/wecomUserid 重复配对同一个人） */
     const pairedEmployeeIds = new Set<string>();
     for (const staff of candidates) {
-      let employeeId: string | undefined;
-      const phoneMatches = staff.phone ? (byPhone.get(staff.phone) ?? []) : [];
-      if (phoneMatches.length === 1) {
-        employeeId = phoneMatches[0];
-      } else if (phoneMatches.length > 1) {
-        continue; // 同号多员工歧义，保持原有跳过口径
-      } else if (staff.personExtId != null) {
-        const personMatches = byPerson.get(staff.personExtId) ?? [];
-        if (personMatches.length !== 1) continue; // 未命中 / 歧义（不猜）
-        const target = personMatches[0];
-        if (target.occupied || pairedEmployeeIds.has(target.id)) continue; // 员工已被占用
-        employeeId = target.id;
-      }
-      if (!employeeId) continue; // 未命中 / 歧义留给报表与人工指认
-      const matchedByPhone = phoneMatches.length === 1;
+      const hit = this.resolveAutoPairHit(staff, maps, pairedEmployeeIds);
+      if (!hit) continue; // 未命中 / 歧义 / 员工已被占用：留给报表与人工指认
       // updateMany + employeeId: null：并发下不覆盖 admin 手工指认
       const result = await this.prisma.storeStaff.updateMany({
         where: { id: staff.id, employeeId: null },
-        data: { employeeId },
+        data: { employeeId: hit.employeeId },
       });
       if (result.count > 0) {
         paired++;
-        pairedEmployeeIds.add(employeeId);
-        if (matchedByPhone) pairedByPhone++;
-        else pairedByPerson++;
+        pairedEmployeeIds.add(hit.employeeId);
+        if (hit.by === 'phone') pairedByPhone++;
+        else if (hit.by === 'person') pairedByPerson++;
+        else pairedByWecom++;
       }
     }
 
     if (paired > 0) {
       this.logger.log(
-        `美容师自动配对: 本次配对 ${paired} 人（手机号 ${pairedByPhone} 人 / 人员主档 ${pairedByPerson} 人）`,
+        `美容师自动配对: 本次配对 ${paired} 人（人员主档 ${pairedByPerson} 人 / 企微 userid ${pairedByWecom} 人 / 手机号 ${pairedByPhone} 人）`,
       );
     }
     return { paired, report: await this.getReport() };
+  }
+
+  /**
+   * 单个美容师的自动配对判定（唯一命中 + 员工未被占用；冲突/多命中一律不猜返回 null）：
+   * 1. personExtId 命中：
+   *    - 多员工 → 歧义跳过；单员工已被占用 → 跳过；单员工空闲 → 命中；
+   *    - 未命中 → 继续下一优先级。
+   * 2. wecomUserid 命中（同 1 口径）。
+   * 3. 手机号兜底（同 1 口径，兼容旧数据）。
+   */
+  private resolveAutoPairHit(
+    staff: {
+      phone: string | null;
+      personExtId: number | null;
+      wecomUserid: string | null;
+    },
+    maps: MatchMaps,
+    pairedEmployeeIds: Set<string>,
+  ): { employeeId: string; by: 'person' | 'wecom' | 'phone' } | null {
+    if (staff.personExtId != null) {
+      const matches = maps.byPerson.get(staff.personExtId) ?? [];
+      if (matches.length > 1) return null;
+      if (matches.length === 1) {
+        if (!this.isFree(matches[0], pairedEmployeeIds)) return null;
+        return { employeeId: matches[0].id, by: 'person' };
+      }
+    }
+    if (staff.wecomUserid) {
+      const matches = maps.byWecom.get(staff.wecomUserid) ?? [];
+      if (matches.length > 1) return null;
+      if (matches.length === 1) {
+        if (!this.isFree(matches[0], pairedEmployeeIds)) return null;
+        return { employeeId: matches[0].id, by: 'wecom' };
+      }
+    }
+    if (staff.phone) {
+      const matches = maps.byPhone.get(staff.phone) ?? [];
+      if (matches.length > 1) return null;
+      if (matches.length === 1) {
+        if (!this.isFree(matches[0], pairedEmployeeIds)) return null;
+        return { employeeId: matches[0].id, by: 'phone' };
+      }
+    }
+    return null;
+  }
+
+  /** 员工空闲（未被占用且本轮未被其他美容师配走） */
+  private isFree(match: EmployeeMatch, pairedEmployeeIds: Set<string>): boolean {
+    return !match.occupied && !pairedEmployeeIds.has(match.id);
   }
 
   /** 配对报表：在册美容师的已配对/未配对明细（管理端只读） */
@@ -190,13 +217,22 @@ export class ChannelPairingService {
         name: true,
         phone: true,
         personExtId: true,
+        wecomUserid: true,
         storeId: true,
         employeeId: true,
       },
       orderBy: [{ storeId: 'asc' }, { name: 'asc' }],
     });
 
-    const { byPhone, byPerson } = await this.loadUnpairedMatchMaps(staff);
+    const maps = await this.loadMatchMaps(
+      staff
+        .filter((s) => !s.employeeId)
+        .map((s) => ({
+          phone: s.phone,
+          personExtId: s.personExtId,
+          wecomUserid: s.wecomUserid,
+        })),
+    );
 
     const unpaired: UnpairedStaffItem[] = [];
     let pairedTotal = 0;
@@ -210,7 +246,7 @@ export class ChannelPairingService {
         name: item.name,
         phone: item.phone,
         storeId: item.storeId,
-        reason: this.unpairedReason(item.phone, item.personExtId, byPhone, byPerson),
+        reason: this.unpairedReason(item.phone, item.personExtId, item.wecomUserid, maps),
       });
     }
 
@@ -231,6 +267,7 @@ export class ChannelPairingService {
         name: true,
         phone: true,
         personExtId: true,
+        wecomUserid: true,
         storeId: true,
         externalId: true,
         employeeId: true,
@@ -251,6 +288,7 @@ export class ChannelPairingService {
             (s) =>
               s.employee &&
               s.employee.wecomUserid &&
+              !(s.wecomUserid && s.wecomUserid === s.employee.wecomUserid) &&
               !(s.phone && s.employee.phone && s.phone === s.employee.phone),
           )
           .map((s) => s.employee!.wecomUserid),
@@ -272,8 +310,16 @@ export class ChannelPairingService {
       }
     }
 
-    // 未配对原因需要手机号 / personExtId → 员工映射（与报表口径一致）
-    const { byPhone, byPerson } = await this.loadUnpairedMatchMaps(staff);
+    // 未配对原因需要手机号 / personExtId / wecomUserid → 员工映射（与报表口径一致）
+    const maps = await this.loadMatchMaps(
+      staff
+        .filter((s) => !s.employeeId)
+        .map((s) => ({
+          phone: s.phone,
+          personExtId: s.personExtId,
+          wecomUserid: s.wecomUserid,
+        })),
+    );
 
     const paired: PairedStaffItem[] = [];
     const unpaired: Array<UnpairedStaffItem & { storeName: string | null }> = [];
@@ -299,7 +345,7 @@ export class ChannelPairingService {
         phone: item.phone,
         storeId: item.storeId,
         storeName: item.store?.name ?? null,
-        reason: this.unpairedReason(item.phone, item.personExtId, byPhone, byPerson),
+        reason: this.unpairedReason(item.phone, item.personExtId, item.wecomUserid, maps),
       });
     }
 
@@ -362,24 +408,27 @@ export class ChannelPairingService {
 
   /**
    * 命中方式推断（配对表不记录来源，按数据特征保守区分）：
-   * 1. 手机号一致 → AUTO_PHONE；
-   * 2. 否则 personExtId 一致（均非空）→ AUTO_PERSON；
-   * 3. 否则，若配对员工的 wecomUserid 在 StaffAccount 中存在 expert extId === StoreStaff.externalId
+   * 1. personExtId 一致（均非空）→ AUTO_PERSON；
+   * 2. 否则 wecomUserid 一致（均非空）→ AUTO_WECOM_ID；
+   * 3. 否则手机号一致 → AUTO_PHONE；
+   * 4. 否则，若配对员工的 wecomUserid 在 StaffAccount 中存在 expert extId === StoreStaff.externalId
    *    的企微登录影子行 → AUTO_WECOM_LOGIN（该美容师确曾以企微登录身份换会话，配对钥匙正是这条 userid）；
-   * 4. 其余视为 MANUAL。
+   * 5. 其余视为 MANUAL。
    */
   private inferMatchType(
     item: {
       phone: string | null;
       personExtId: number | null;
+      wecomUserid: string | null;
       externalId: number;
-      employee: { phone: string | null; personExtId: number | null; wecomUserid: string };
+      employee: {
+        phone: string | null;
+        personExtId: number | null;
+        wecomUserid: string;
+      };
     },
     wecomExpertExtIds: Set<number> | undefined,
   ): PairingMatchType {
-    if (item.phone && item.employee.phone && item.phone === item.employee.phone) {
-      return 'AUTO_PHONE';
-    }
     if (
       item.personExtId != null &&
       item.employee.personExtId != null &&
@@ -387,72 +436,108 @@ export class ChannelPairingService {
     ) {
       return 'AUTO_PERSON';
     }
+    if (
+      item.wecomUserid &&
+      item.employee.wecomUserid &&
+      item.wecomUserid === item.employee.wecomUserid
+    ) {
+      return 'AUTO_WECOM_ID';
+    }
+    if (item.phone && item.employee.phone && item.phone === item.employee.phone) {
+      return 'AUTO_PHONE';
+    }
     if (wecomExpertExtIds?.has(item.externalId)) {
       return 'AUTO_WECOM_LOGIN';
     }
     return 'MANUAL';
   }
 
-  private async loadUnpairedMatchMaps(
-    staff: Array<{ employeeId: string | null; phone: string | null; personExtId: number | null }>,
-  ): Promise<{
-    byPhone: Map<string, string[]>;
-    byPerson: Map<number, string[]>;
-  }> {
-    const phones = [
-      ...new Set(staff.filter((s) => !s.employeeId && s.phone).map((s) => s.phone as string)),
-    ];
+  /**
+   * 按候选美容师的 personExtId / wecomUserid / phone 批量查员工并建匹配索引。
+   * 每个命中值保留全部候选（配合 occupied 标记，匹配阶段据此判歧义/占用）。
+   */
+  private async loadMatchMaps(
+    staff: Array<{
+      phone: string | null;
+      personExtId: number | null;
+      wecomUserid: string | null;
+    }>,
+  ): Promise<MatchMaps> {
+    const phones = [...new Set(staff.map((s) => s.phone).filter((v): v is string => !!v))];
     const personExtIds = [
-      ...new Set(
-        staff
-          .filter((s) => !s.employeeId && s.personExtId != null)
-          .map((s) => s.personExtId as number),
-      ),
+      ...new Set(staff.map((s) => s.personExtId).filter((v): v is number => typeof v === 'number')),
     ];
-    if (!phones.length && !personExtIds.length) {
-      return { byPhone: new Map(), byPerson: new Map() };
-    }
+    const wecomUserids = [
+      ...new Set(staff.map((s) => s.wecomUserid).filter((v): v is string => !!v)),
+    ];
+    const empty: MatchMaps = {
+      byPerson: new Map(),
+      byWecom: new Map(),
+      byPhone: new Map(),
+    };
+    if (!phones.length && !personExtIds.length && !wecomUserids.length) return empty;
+
     const employees = await this.prisma.employee.findMany({
       where: {
         OR: [
           ...(phones.length ? [{ phone: { in: phones } }] : []),
           ...(personExtIds.length ? [{ personExtId: { in: personExtIds } }] : []),
+          ...(wecomUserids.length ? [{ wecomUserid: { in: wecomUserids } }] : []),
         ],
       },
-      select: { id: true, phone: true, personExtId: true },
+      select: {
+        id: true,
+        phone: true,
+        personExtId: true,
+        wecomUserid: true,
+        _count: { select: { storeStaffs: true } },
+      },
     });
-    const byPhone = new Map<string, string[]>();
-    const byPerson = new Map<number, string[]>();
+    const push = <K>(map: Map<K, EmployeeMatch[]>, key: K, match: EmployeeMatch) => {
+      const list = map.get(key) ?? [];
+      list.push(match);
+      map.set(key, list);
+    };
     for (const employee of employees) {
-      if (employee.phone) {
-        const ids = byPhone.get(employee.phone) ?? [];
-        ids.push(employee.id);
-        byPhone.set(employee.phone, ids);
-      }
-      if (employee.personExtId != null) {
-        const ids = byPerson.get(employee.personExtId) ?? [];
-        ids.push(employee.id);
-        byPerson.set(employee.personExtId, ids);
-      }
+      const match: EmployeeMatch = {
+        id: employee.id,
+        occupied: (employee._count?.storeStaffs ?? 0) > 0,
+      };
+      if (employee.phone) push(empty.byPhone, employee.phone, match);
+      if (employee.personExtId != null) push(empty.byPerson, employee.personExtId, match);
+      if (employee.wecomUserid) push(empty.byWecom, employee.wecomUserid, match);
     }
-    return { byPhone, byPerson };
+    return empty;
   }
 
   private unpairedReason(
     phone: string | null,
     personExtId: number | null,
-    byPhone: Map<string, string[]>,
-    byPerson: Map<number, string[]>,
+    wecomUserid: string | null,
+    maps: MatchMaps,
   ): UnpairedReason {
-    const phoneMatches = phone ? (byPhone.get(phone) ?? []) : [];
-    if (phoneMatches.length === 1) return 'MATCH_AVAILABLE';
-    if (phoneMatches.length > 1) return 'AMBIGUOUS_PHONE';
     if (personExtId != null) {
-      const personMatches = byPerson.get(personExtId) ?? [];
-      if (personMatches.length === 1) return 'MATCH_AVAILABLE';
-      if (personMatches.length > 1) return 'AMBIGUOUS_PERSON';
+      const matches = maps.byPerson.get(personExtId);
+      if (matches && matches.length > 0) {
+        if (matches.length > 1) return 'AMBIGUOUS_PERSON';
+        return matches[0].occupied ? 'EMPLOYEE_OCCUPIED' : 'MATCH_AVAILABLE';
+      }
     }
-    if (!phone) return 'NO_PHONE';
+    if (wecomUserid) {
+      const matches = maps.byWecom.get(wecomUserid);
+      if (matches && matches.length > 0) {
+        if (matches.length > 1) return 'AMBIGUOUS_WECOM_ID';
+        return matches[0].occupied ? 'EMPLOYEE_OCCUPIED' : 'MATCH_AVAILABLE';
+      }
+    }
+    if (phone) {
+      const matches = maps.byPhone.get(phone);
+      if (matches && matches.length > 0) {
+        if (matches.length > 1) return 'AMBIGUOUS_PHONE';
+        return matches[0].occupied ? 'EMPLOYEE_OCCUPIED' : 'MATCH_AVAILABLE';
+      }
+    }
+    if (!phone && personExtId == null && !wecomUserid) return 'NO_PHONE';
     return 'NO_EMPLOYEE_MATCH';
   }
 }

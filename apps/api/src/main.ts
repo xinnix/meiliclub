@@ -21,6 +21,7 @@ import { SettingsService } from './modules/settings/settings.service';
 import { SettingsModule } from './modules/settings/settings.module';
 import { ItemcodeDictSyncService } from './modules/itemcode/services/itemcode-dict-sync.service';
 import { ItemcodeClientService } from './modules/itemcode/services/itemcode-client.service';
+import { PersonMasterSyncService } from './modules/itemcode/services/person-master-sync.service';
 import { ItemcodeEventInboxService } from './modules/staff/services/itemcode-event-inbox.service';
 import { PointsService } from './modules/points/services/points.service';
 import { MembershipService } from './modules/points/services/membership.service';
@@ -48,6 +49,7 @@ import {
   setSettingsService,
   setItemcodeDictSyncService,
   setItemcodeClientService,
+  setPersonMasterSyncService,
   setItemcodeEventInboxService,
   setPointsService,
   setMembershipService,
@@ -276,6 +278,7 @@ async function bootstrap() {
   setSettingsService(settingsService);
   setItemcodeDictSyncService(app.get(ItemcodeDictSyncService));
   setItemcodeClientService(app.get(ItemcodeClientService));
+  setPersonMasterSyncService(app.get(PersonMasterSyncService));
   setItemcodeEventInboxService(app.get(ItemcodeEventInboxService));
   // 图片 URL 拼装/剥离的基地址解析（prisma 扩展等无法注入 SettingsService 的场景）
   setServerUrlResolver(() => settingsService.get('SERVER_URL'));
