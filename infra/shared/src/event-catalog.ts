@@ -154,13 +154,27 @@ const ChannelStoreBoundPayload = z.object({
 const ChannelBeauticianBoundPayload = z.object({
   bindingId: z.string(),
   storeStaffId: z.string(),
-  employeeId: z.string(),
+  /** 接手 StoreStaff 未配对 Employee 时缺省（原企微加好友路径恒有值） */
+  employeeId: z.string().optional(),
   storeId: z.string().optional(),
   source: z.string().max(20),
   /** 覆盖审计：被覆盖的旧美容师（事件流即审计链） */
   previousStoreStaffId: z.string().optional(),
   /** G1：本次事件同时回填了门店槽位（美容师-only 行补店；true 时 storeId 即回填值） */
   backfilledStore: z.boolean().optional(),
+});
+
+/** 美容师离职交接（管理端人工确认执行；审计记录操作人、离职/接手对象与各步计数） */
+const BeauticianHandoverPayload = z.object({
+  adminId: z.string(),
+  storeStaffId: z.string().optional(),
+  employeeId: z.string().optional(),
+  targetStoreStaffId: z.string().optional(),
+  targetEmployeeId: z.string().optional(),
+  allowCrossStore: z.boolean().optional(),
+  migrators: z.record(z.string(), z.unknown()).optional(),
+  steps: z.array(z.record(z.string(), z.unknown())).optional(),
+  failedCount: z.number().int().optional(),
 });
 
 /** 到店券领取（选店 + 0 元到店单建单成功；券码由订单号派生，不入事件） */
@@ -328,6 +342,14 @@ const defs: EventTypeDef[] = [
     description:
       '渠道绑定·美容师槽位写入（企微活码加好友「加谁绑谁」，后加覆盖前者；previousStoreStaffId 留覆盖审计）',
     payloadSchema: ChannelBeauticianBoundPayload,
+  },
+  {
+    type: 'channel.beautician_handover',
+    category: 'lifecycle',
+    source: 'system',
+    description:
+      '美容师离职交接（管理端人工确认执行：迁移渠道绑定/企微归属/顾问分配/员工待办并停用离职身份；审计记录各步计数）',
+    payloadSchema: BeauticianHandoverPayload,
   },
   {
     type: 'coupon.store_visit_claimed',

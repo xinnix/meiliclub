@@ -346,7 +346,7 @@ describe('StoreCouponClaimService.claim', () => {
       dealerExternalId: 9999,
       storeStaffId: 'staff_1',
       store: { id: 's1', externalId: 1401, dealer: { externalId: 2401 } },
-      storeStaff: { externalId: 3401 },
+      storeStaff: { externalId: 3401, isActive: true },
     });
 
     await ctx.service.claim('u1', { templateId: 't1', storeId: 's1' });
@@ -377,7 +377,7 @@ describe('StoreCouponClaimService.claim', () => {
       dealerExternalId: 2402,
       storeStaffId: 'staff_2',
       store: { id: 's1', externalId: 1402, dealer: null },
-      storeStaff: { externalId: 3402 },
+      storeStaff: { externalId: 3402, isActive: true },
     });
 
     await ctx.service.claim('u1', { templateId: 't1', storeId: 's1' });

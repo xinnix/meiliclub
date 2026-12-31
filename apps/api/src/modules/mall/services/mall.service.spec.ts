@@ -308,7 +308,7 @@ describe('MallService 订单', () => {
         storeId: 'st_kf',
         dealerExternalId: 2501,
         store: { id: 'st_kf', externalId: 1501, dealer: { externalId: 2501 } },
-        storeStaff: { externalId: 3501 },
+        storeStaff: { externalId: 3501, isActive: true },
       })),
     };
     ctx.order.findUnique = vi.fn(async () => ({
@@ -351,7 +351,7 @@ describe('MallService 订单', () => {
         storeId: 'st_other',
         dealerExternalId: 9999,
         store: { id: 'st_other', externalId: 8888, dealer: { externalId: 9999 } },
-        storeStaff: { externalId: 3601 },
+        storeStaff: { externalId: 3601, isActive: true },
       })),
     };
     ctx.order.findUnique = vi.fn(async () => ({

@@ -24,10 +24,12 @@ import {
   ReloadOutlined,
   SyncOutlined,
   ThunderboltOutlined,
+  UserDeleteOutlined,
 } from '@ant-design/icons';
 import { useIsEmbedded } from '../../../shared/components';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import { BeauticianHandoverModal } from '../components/BeauticianHandoverModal';
 
 /**
  * 美容师配对指认（A-P3 / C1 能力 + C4 页面）：
@@ -124,6 +126,7 @@ export function BeauticianPairingPage() {
   const [savingPhone, setSavingPhone] = useState(false);
   const [assignForm] = Form.useForm();
   const [phoneForm] = Form.useForm();
+  const [handoverOpen, setHandoverOpen] = useState(false);
 
   const employeeOptions = useMemo(
     () =>
@@ -447,6 +450,9 @@ export function BeauticianPairingPage() {
             <Button icon={<ThunderboltOutlined />} onClick={() => openPhone({})}>
               维护员工手机号
             </Button>
+            <Button icon={<UserDeleteOutlined />} onClick={() => setHandoverOpen(true)}>
+              离职交接
+            </Button>
           </PermissionGuard>
         </Space>
       </div>
@@ -595,6 +601,12 @@ export function BeauticianPairingPage() {
           </Form.Item>
         </Form>
       </Modal>
+
+      <BeauticianHandoverModal
+        open={handoverOpen}
+        onClose={() => setHandoverOpen(false)}
+        onDone={() => void load()}
+      />
     </Space>
   );
 }
