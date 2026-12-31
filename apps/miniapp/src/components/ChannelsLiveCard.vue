@@ -156,15 +156,16 @@ function reserveNotice() {
 }
 
 .notice-badge-text {
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: #6e47b0;
   font-weight: 600;
   letter-spacing: 1rpx;
 }
 
 .notice-time {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
+  line-height: 1.5;
 }
 
 .channels-title {
@@ -177,11 +178,12 @@ function reserveNotice() {
 }
 
 .channels-sub {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1.5;
 }
 
 /* CTA：黑 pill（跟随 brand-cta / login-entry 同款） */

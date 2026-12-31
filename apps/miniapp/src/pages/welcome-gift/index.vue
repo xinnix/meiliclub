@@ -573,7 +573,7 @@ onShow(async () => {
 }
 
 .hero-badge-text {
-  font-size: 21rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: #6e47b0;
 }
@@ -604,13 +604,13 @@ onShow(async () => {
 }
 
 .skip-banner-title {
-  font-size: 23rpx;
+  font-size: 24rpx;
   font-weight: 600;
   color: #6e47b0;
 }
 
 .skip-banner-item {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
 }
 
@@ -630,8 +630,8 @@ onShow(async () => {
 }
 
 .sec-sub {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .sec-link {
@@ -666,7 +666,7 @@ onShow(async () => {
 }
 
 .ticket-left {
-  width: 132rpx;
+  width: 148rpx;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -682,7 +682,7 @@ onShow(async () => {
 }
 
 .ticket-tag {
-  font-size: 19rpx;
+  font-size: 22rpx;
   color: #5c5c64;
   text-align: center;
 }
@@ -718,14 +718,14 @@ onShow(async () => {
 }
 
 .ticket-qty {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 700;
   color: #6e47b0;
   flex-shrink: 0;
 }
 
 .ticket-scope {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -733,19 +733,19 @@ onShow(async () => {
 }
 
 .ticket-expire {
-  font-size: 20rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .ticket-kind-pill {
   flex-shrink: 0;
-  padding: 6rpx 14rpx;
+  padding: 6rpx 16rpx;
   border-radius: 999rpx;
   background: rgba(110, 71, 176, 0.1);
 }
 
 .ticket-kind-pill-text {
-  font-size: 19rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: #6e47b0;
 }
@@ -766,7 +766,7 @@ onShow(async () => {
 }
 
 .ticket-cta-text {
-  font-size: 21rpx;
+  font-size: 24rpx;
   font-weight: 600;
   color: #ffffff;
 }
@@ -782,9 +782,9 @@ onShow(async () => {
 }
 
 .tips-text {
-  font-size: 22rpx;
+  font-size: 24rpx;
   line-height: 1.6;
-  color: #8a8a92;
+  color: #5c5c64;
 }
 
 .bottom-bar {
@@ -860,8 +860,8 @@ onShow(async () => {
 }
 
 .modal-sub {
-  font-size: 23rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
   line-height: 1.5;
 }
 

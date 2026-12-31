@@ -88,11 +88,11 @@ const emit = defineEmits<{
   align-self: flex-start;
   background: rgba(255, 255, 255, 0.9);
   border-radius: 8rpx;
-  padding: 2rpx 12rpx;
+  padding: 3rpx 14rpx;
 }
 
 .news-tag-text {
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: #6e47b0;
 }

@@ -234,8 +234,8 @@ function copyShipNo(shipNo: string) {
 }
 
 .order-time {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .order-ship {
@@ -270,8 +270,8 @@ function copyShipNo(shipNo: string) {
 
 .order-pay-hint {
   flex: 1;
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .pay-mini-btn {
@@ -293,8 +293,8 @@ function copyShipNo(shipNo: string) {
 .list-end {
   text-align: center;
   padding: 24rpx 0;
-  font-size: 22rpx;
-  color: #e6e6ec;
+  font-size: 24rpx;
+  color: $mc-mute;
 }
 
 .empty-text {

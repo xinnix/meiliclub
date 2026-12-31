@@ -286,7 +286,7 @@ const hasMoreComments = computed(() => commentsPage.value < commentsTotalPages.v
 }
 
 .article-meta {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
 }
 
@@ -384,7 +384,7 @@ const hasMoreComments = computed(() => commentsPage.value < commentsTotalPages.v
 }
 
 .comment-official-tag {
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: #ca8a04;
   border: 1rpx solid rgba(202, 138, 4, 0.5);
   border-radius: 6rpx;
@@ -393,8 +393,8 @@ const hasMoreComments = computed(() => commentsPage.value < commentsTotalPages.v
 
 .comment-subline {
   display: block;
-  font-size: 20rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
   margin-top: 2rpx;
 }
 
@@ -415,8 +415,8 @@ const hasMoreComments = computed(() => commentsPage.value < commentsTotalPages.v
 }
 
 .comment-time {
-  font-size: 20rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
 }
 
 .comment-like {
@@ -436,8 +436,8 @@ const hasMoreComments = computed(() => commentsPage.value < commentsTotalPages.v
 }
 
 .comment-like-count {
-  font-size: 22rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
 }
 
 .comment-more {

@@ -263,12 +263,12 @@ onBeforeUnmount(() => {
 }
 
 .locate-text {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .locate-link {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
   color: #6e47b0;
 }
@@ -427,18 +427,18 @@ onBeforeUnmount(() => {
 
 .bound-tag {
   flex-shrink: 0;
-  padding: 2rpx 12rpx;
+  padding: 3rpx 14rpx;
   border-radius: 999rpx;
   background: #efe8f7;
   color: #6e47b0;
-  font-size: 19rpx;
+  font-size: 22rpx;
   font-weight: 600;
 }
 
 .store-addr {
-  font-size: 22rpx;
-  color: #8a8a92;
-  line-height: 1.4;
+  font-size: 24rpx;
+  color: #5c5c64;
+  line-height: 1.5;
 }
 
 .store-side {
@@ -456,7 +456,7 @@ onBeforeUnmount(() => {
 }
 
 .store-staff {
-  font-size: 20rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 </style>

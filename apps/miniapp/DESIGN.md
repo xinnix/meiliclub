@@ -43,9 +43,9 @@ typography:
     lineHeight: 1.5
   label:
     fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    fontSize: '22rpx'
+    fontSize: '24rpx'
     fontWeight: 400
-    lineHeight: 1.4
+    lineHeight: 1.5
 rounded:
   sm: '8rpx'
   md: '16rpx'
@@ -131,8 +131,8 @@ components:
 - **冷灰紫** (#f6f5f8)：全局页面底色。所有页面 pages.json/definePage 显式声明，不许白底。
 - **纸白** (#ffffff)：玻璃卡芯、导航内容层、tabBar 底。
 - **墨** (#2a2a2e)：主文字，紫灰近黑。
-- **次文字** (#5c5c64)：句子级辅助、meta、进度提示（uno token `on-surface-variant`）。
-- **弱灰** (#8a8a92)：占位文案、tabBar 未选中态、非关键装饰文字。
+- **次文字** (#5c5c64)：句子级辅助、meta、时间、地址、规则、表单 label、进度提示（uno token `on-surface-variant`）。
+- **弱灰** (#8a8a92)：占位文案、tabBar 未选中态、≥24rpx 非关键装饰文字（如列表到底线、浅色附加说明），不承担句子级信息。
 - **发丝线** (#e6e6ec)：行分隔线、中性描边（uno `outline-variant`）。
 - **CTA 黑** (#1c1c22)：主按钮实底、品牌带扫码 CTA、聊天气泡用户端。
 - **成功绿** (#22a06b) / **警示红** (#e5484d)：状态语义专用，不作装饰。
@@ -158,13 +158,14 @@ components:
 - **Headline** (700, 40–44rpx, 1.3)：品牌 slogan、页面主标题（衬线）。
 - **Title** (700, 30–36rpx, 1.4)：区块标题（衬线）、卡片标题（可用系统栈 600）。
 - **Body** (400, 26–28rpx, 1.5)：正文、输入框文字、列表主文案。
-- **Label** (400, 20–24rpx, 1.4)：pill 徽标、辅助说明、元信息、tabBar 文字。
+- **Label** (400, 24rpx, 1.5)：辅助说明、元信息、时间、地址、规则、提示、表单 label、有效期、评论、法务、版本号、AI 声明、tabBar 文字；颜色用次文字 #5c5c64 或更深。
+- **Pill** (500–700, 22rpx)：胶囊徽标、角标、状态标签、纯装饰对勾符号；容器 padding / min-height 随字号同步放大（+2~4rpx），保持不拥挤。
 
 ### Named Rules
 
 **系统栈 Rule.** 不新增 @font-face、不引外部字体文件；衬线层级用 `.serif-display`（或同值 font-family），层级靠字重与字号表达。
 
-**可读性地板 Rule.** 句子级文字一律 ≥22rpx 且用次文字 #5c5c64 或更深；20rpx 仅限纯装饰 pill；弱灰 #8a8a92 仅限占位与 ≥24rpx 非关键文字。
+**可读性地板 Rule.** 句子级文字（说明、时间、地址、规则、提示、表单 label、测肤口径、有效期、评论、法务、版本号、AI 声明等）一律 **≥24rpx**，颜色用次文字 #5c5c64 或更深，行高约 1.5；pill / 角标 / 状态标签 **≥22rpx**，容器 padding / min-height 同步放大保持不拥挤；**全站禁止 <22rpx**（18–21rpx 清零，23rpx 收口到 24rpx）；主体字阶（正文 26/28rpx、标题 30–36rpx、大数字 72–96rpx）与 ≥24rpx 字号默认不动，层级靠颜色（ink / ink-2）、字重与间距表达，不靠缩字号。弱灰 #8a8a92 仅限占位、tabBar 未选中态与 ≥24rpx 非关键装饰文字。由 `src/config/typography-floor.spec.ts` 静态守护。
 
 ## Layout
 
@@ -241,6 +242,7 @@ lilac 渐变底（180° #f4f0f9 → #efe8f7）+ lilac 边，40rpx 圆角。头�
 - **Do** 小控件用 88rpx 热区包 44rpx 视觉体
 - **Do** 可点元素必有按压反馈（200ms ease）
 - **Do** 玻璃卡用 .glass-card 工具类起步，再按语义换 lilac/lime 底
+- **Do** 句子级辅助文字用 ≥24rpx + `$mc-ink-2`，胶囊徽标用 ≥22rpx 并同步放大容器 padding / min-height
 
 ### Don't:
 
@@ -249,6 +251,7 @@ lilac 渐变底（180° #f4f0f9 → #efe8f7）+ lilac 边，40rpx 圆角。头�
 - **Don't** 用黑色重阴影表达层级；阴影从紫灰家族取色
 - **Don't** 给服务台/测肤用青柠、给积分/到账用紫——遵守双色语义 Rule
 - **Don't** 引入自定义网络字体
+- **Don't** 用 <22rpx 字号（含 18–21rpx）或让弱灰 #8a8a92 承压句子级信息
 - **Don't** 用 100vw（H5 滚动条溢出）
 - **Don't** 依赖原生导航栏（全站 navigationStyle: custom）
 - **Don't** 在 uno 里用属性化模式或 `[`/`]`/`/` 特殊字符类（小程序不支持）

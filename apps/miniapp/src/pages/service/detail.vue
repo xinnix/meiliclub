@@ -442,7 +442,7 @@ onShareAppMessage(() => ({
 }
 
 .meta-pill {
-  padding: 6rpx 18rpx;
+  padding: 6rpx 20rpx;
   border-radius: 999rpx;
   background: $mc-lilac;
   font-size: 22rpx;
@@ -457,7 +457,7 @@ onShareAppMessage(() => ({
 }
 
 .concern-tag {
-  padding: 4rpx 16rpx;
+  padding: 5rpx 18rpx;
   border-radius: 999rpx;
   background: $mc-lilac;
   font-size: 22rpx;
@@ -532,7 +532,7 @@ onShareAppMessage(() => ({
 }
 
 .store-thumb-text {
-  font-size: 20rpx;
+  font-size: 24rpx;
   color: $mc-purple-light;
 }
 
@@ -554,13 +554,13 @@ onShareAppMessage(() => ({
 }
 
 .store-addr {
-  font-size: 22rpx;
-  color: $mc-mute;
-  line-height: 1.45;
+  font-size: 24rpx;
+  color: $mc-ink-2;
+  line-height: 1.5;
 }
 
 .store-distance {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-purple;
 }
 
@@ -688,7 +688,7 @@ onShareAppMessage(() => ({
 }
 
 .bar-icon-text {
-  font-size: 20rpx;
+  font-size: 24rpx;
   color: $mc-ink-2;
 }
 

@@ -137,7 +137,7 @@ function goHome() {
 }
 
 .brand-sub {
-  @include mc-brand-sub($size: 20rpx, $margin-top: 2rpx);
+  @include mc-brand-sub($size: 24rpx, $margin-top: 2rpx);
 }
 
 .nav-right {

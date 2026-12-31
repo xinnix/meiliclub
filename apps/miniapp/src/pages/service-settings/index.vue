@@ -205,8 +205,8 @@ function goEditPreferences() {
 .row-desc {
   display: block;
   margin-top: 6rpx;
-  font-size: 22rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
   line-height: 1.5;
 }
 .menu-arrow {
@@ -239,7 +239,7 @@ function goEditPreferences() {
   display: block;
   text-align: center;
   margin-top: 16rpx;
-  font-size: 22rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
 }
 </style>

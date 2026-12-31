@@ -374,9 +374,9 @@ async function handleSave() {
 }
 
 .avatar-tip {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
-  color: #8a8a92;
+  color: #5c5c64;
   letter-spacing: 1rpx;
   text-transform: uppercase;
 }
@@ -401,9 +401,9 @@ async function handleSave() {
 
 .form-label {
   display: block;
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 700;
-  color: #8a8a92;
+  color: #5c5c64;
   letter-spacing: 1rpx;
   text-transform: uppercase;
   margin-bottom: 16rpx;
@@ -490,7 +490,7 @@ async function handleSave() {
 }
 
 .info-desc {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-ink-2;
   line-height: 1.6;
 }

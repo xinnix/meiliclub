@@ -223,7 +223,7 @@ function goRedeem(gift: GiftCard) {
 }
 
 .level-gap {
-  font-size: 20rpx;
+  font-size: 24rpx;
   color: rgba(255, 255, 255, 0.85);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -231,7 +231,7 @@ function goRedeem(gift: GiftCard) {
 }
 
 .ledger-link {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: rgba(255, 255, 255, 0.8);
 }
 
@@ -328,12 +328,12 @@ function goRedeem(gift: GiftCard) {
 }
 
 .gift-soldout {
-  font-size: 22rpx;
-  color: #e6e6ec;
+  font-size: 24rpx;
+  color: $mc-mute;
 }
 
 .gift-stock-low {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-warning;
 }
 

@@ -561,18 +561,18 @@ onShow(() => {
 
 .ticket-picked {
   flex-shrink: 0;
-  font-size: 18rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: #6e47b0;
   background: rgba(255, 255, 255, 0.85);
   border: 1rpx solid rgba(210, 194, 232, 0.9);
   border-radius: 999rpx;
-  padding: 2rpx 12rpx;
+  padding: 3rpx 14rpx;
   letter-spacing: 1rpx;
 }
 
 .ticket-sub {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
 }
 
@@ -604,16 +604,16 @@ onShow(() => {
 }
 
 .bound-note-text {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .footnote {
   display: block;
   padding: 28rpx 24rpx 16rpx;
-  font-size: 22rpx;
+  font-size: 24rpx;
   line-height: 1.6;
-  color: #8a8a92;
+  color: #5c5c64;
   text-align: center;
 }
 

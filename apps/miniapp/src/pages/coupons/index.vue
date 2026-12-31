@@ -404,8 +404,8 @@ function openStoreCoupon(item: MyCoupon) {
   color: $mc-ink;
 }
 .sec-sub {
-  font-size: 22rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
 }
 
 .coupon-list {
@@ -449,7 +449,7 @@ function openStoreCoupon(item: MyCoupon) {
   color: $mc-purple;
 }
 .mall-coupon-min {
-  font-size: 18rpx;
+  font-size: 22rpx;
   color: $mc-ink-2;
 }
 
@@ -482,7 +482,7 @@ function openStoreCoupon(item: MyCoupon) {
   border: 1rpx solid rgba(210, 194, 232, 0.8);
 }
 .store-present-text {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
   color: $mc-purple-deep;
 }
@@ -506,15 +506,15 @@ function openStoreCoupon(item: MyCoupon) {
   color: $mc-ink;
 }
 .coupon-product {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-ink-2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .coupon-meta {
-  font-size: 20rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
 }
 .coupon-right {
   display: flex;
@@ -524,10 +524,10 @@ function openStoreCoupon(item: MyCoupon) {
   flex-shrink: 0;
 }
 .coupon-status {
-  font-size: 22rpx;
+  font-size: 24rpx;
 }
 .coupon-status.issued {
-  color: $mc-mute;
+  color: $mc-ink-2;
 }
 .coupon-status.redeemed {
   color: $mc-success;
@@ -541,7 +541,7 @@ function openStoreCoupon(item: MyCoupon) {
   border-radius: 999rpx;
 }
 .redeem-btn-text {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
   color: $mc-paper;
 }
@@ -559,8 +559,8 @@ function openStoreCoupon(item: MyCoupon) {
   gap: 16rpx;
 }
 .pending-badge {
-  min-width: 36rpx;
-  height: 36rpx;
+  min-width: 40rpx;
+  height: 40rpx;
   border-radius: 999rpx;
   background: $mc-danger;
   display: flex;
@@ -570,7 +570,7 @@ function openStoreCoupon(item: MyCoupon) {
   flex-shrink: 0;
 }
 .pending-badge-text {
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 700;
   color: $mc-paper;
 }
@@ -582,14 +582,14 @@ function openStoreCoupon(item: MyCoupon) {
 .pending-sub {
   flex: 1;
   min-width: 0;
-  font-size: 22rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .pending-toggle {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-purple;
   flex-shrink: 0;
 }
@@ -630,16 +630,16 @@ function openStoreCoupon(item: MyCoupon) {
   white-space: nowrap;
 }
 .pending-row-kind {
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: $mc-purple;
   background: $mc-lilac;
   border-radius: 999rpx;
-  padding: 2rpx 12rpx;
+  padding: 3rpx 14rpx;
   flex-shrink: 0;
 }
 .pending-row-meta {
-  font-size: 20rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
 }
 .pending-claim-btn {
   padding: 10rpx 28rpx;
@@ -657,7 +657,7 @@ function openStoreCoupon(item: MyCoupon) {
   }
 }
 .pending-claim-text {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
   color: $mc-paper;
 }

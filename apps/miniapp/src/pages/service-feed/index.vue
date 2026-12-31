@@ -194,17 +194,17 @@ function formatTime(dateStr?: string) {
 .item-tag {
   flex-shrink: 0;
   margin-right: 10rpx;
-  padding: 2rpx 10rpx;
+  padding: 3rpx 12rpx;
   border-radius: 6rpx;
   background: $mc-lilac;
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: $mc-purple;
   line-height: 1.6;
 }
 .item-time {
-  font-size: 22rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
   margin-left: 16rpx;
   flex-shrink: 0;
 }
@@ -222,8 +222,8 @@ function formatTime(dateStr?: string) {
   display: block;
   text-align: center;
   margin-top: 24rpx;
-  font-size: 22rpx;
-  color: $mc-mute-light;
+  font-size: 24rpx;
+  color: $mc-mute;
 }
 .empty {
   display: flex;

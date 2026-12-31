@@ -185,7 +185,7 @@ function handleViewDetail() {
 }
 
 .news-category-text {
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: #6e47b0;
 }

@@ -794,7 +794,7 @@ function onOpenHuman() {
   overflow: hidden;
 }
 .db-role-pill__text {
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 500;
   color: $mc-purple;
   white-space: nowrap;
@@ -969,7 +969,7 @@ function onOpenHuman() {
   opacity: 0.8;
 }
 .db-empty__voice-text {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-purple-deep;
   font-weight: 500;
 }
@@ -1052,11 +1052,11 @@ function onOpenHuman() {
 .db-stopped-tag {
   display: inline-block;
   margin-top: 10rpx;
-  padding: 4rpx 12rpx;
+  padding: 4rpx 14rpx;
   border-radius: 8rpx;
   background: $mc-surface-soft;
-  font-size: 21rpx;
-  color: $mc-mute;
+  font-size: 22rpx;
+  color: $mc-ink-2;
 }
 .db-dots {
   display: flex;
@@ -1102,10 +1102,10 @@ function onOpenHuman() {
   display: flex;
   align-items: center;
   gap: 8rpx;
-  font-size: 20rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
   word-break: break-all;
-  line-height: 1.4;
+  line-height: 1.5;
 }
 .db-ref-copy {
   flex-shrink: 0;
@@ -1156,9 +1156,9 @@ function onOpenHuman() {
   opacity: 0.45;
 }
 .db-op-btn__text {
-  font-size: 22rpx;
-  color: $mc-mute;
-  line-height: 1.3;
+  font-size: 24rpx;
+  color: $mc-ink-2;
+  line-height: 1.4;
 }
 
 /* 右滑转文字提示条 */
@@ -1172,7 +1172,7 @@ function onOpenHuman() {
   border-top: 1rpx solid rgba(210, 194, 232, 0.7);
 }
 .db-totext-bar__text {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-purple-deep;
   font-weight: 500;
 }
@@ -1404,8 +1404,8 @@ function onOpenHuman() {
 .db-drawer__group-label {
   display: block;
   padding: 8rpx 12rpx;
-  font-size: 22rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
   font-weight: 500;
 }
 .db-drawer__item {
@@ -1439,8 +1439,8 @@ function onOpenHuman() {
   text-overflow: ellipsis;
 }
 .db-drawer__item-meta {
-  font-size: 21rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
 }
 .db-drawer__item-del {
   width: 52rpx;
