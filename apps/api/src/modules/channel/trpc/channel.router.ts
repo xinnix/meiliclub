@@ -6,6 +6,8 @@ import {
   AdminRebindChannelBindingSchema,
   AssignStoreStaffPairingSchema,
   UpdateEmployeePhoneSchema,
+  BeauticianHandoverInputSchema,
+  ExecuteBeauticianHandoverSchema,
 } from '@meiliclub/shared';
 import {
   router,
@@ -15,6 +17,7 @@ import {
   getWecomDeptMappingService,
   getEmployeeService,
   getChannelGuideStoresService,
+  getBeauticianHandoverService,
 } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 
@@ -136,6 +139,27 @@ export const channelRouter = router({
   wecomDeptUnbind: permissionProcedure('channel', 'update')
     .input(z.object({ deptId: z.number().int() }))
     .mutation(({ input }) => getWecomDeptMappingService().unbind(input.deptId)),
+
+  // ─── 美容师离职交接（P0，管理端人工确认闸门）──────────────
+
+  handover: router({
+    /** 下拉候选：在职 StoreStaff 与在职 Employee */
+    options: permissionProcedure('channel', 'read')
+      .input(emptyInput)
+      .query(() => getBeauticianHandoverService().options()),
+
+    /** 预览（dry-run）：影响面计数与样例、未结分账/积分展示（只读，不迁移） */
+    preview: permissionProcedure('channel', 'read')
+      .input(BeauticianHandoverInputSchema)
+      .query(({ input }) => getBeauticianHandoverService().preview(input)),
+
+    /** 正式执行：迁移绑定/归属/顾问分配/待办并停用离职身份（幂等，写审计事件） */
+    execute: permissionProcedure('channel', 'update')
+      .input(ExecuteBeauticianHandoverSchema)
+      .mutation(({ ctx, input }) =>
+        getBeauticianHandoverService().execute(input, ctx.user?.id ?? 'unknown'),
+      ),
+  }),
 
   // ─── 渠道绑定 ───────────────────────────────────────────────
 

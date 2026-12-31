@@ -33,6 +33,7 @@ interface ActiveChannelBindingRow {
   } | null;
   storeStaff: {
     externalId: number | null;
+    isActive: boolean;
   } | null;
 }
 
@@ -60,6 +61,14 @@ export function buildStoreOrderAttributionSnapshot(
     beauticianExternalId: null,
     profitSharable: false,
   };
+}
+
+/** 仅在职（isActive）美容师可冻结进新单归属快照；停用/离职者返回 null */
+function activeStoreStaffExternalId(
+  storeStaff: { externalId: number | null; isActive: boolean } | null | undefined,
+): number | null {
+  if (!storeStaff || !storeStaff.isActive) return null;
+  return storeStaff.externalId ?? null;
 }
 
 /**
@@ -102,7 +111,7 @@ export async function resolveOrderAttributionSnapshot(
             },
           },
           storeStaff: {
-            select: { externalId: true },
+            select: { externalId: true, isActive: true },
           },
         },
       })) ?? null)
@@ -113,7 +122,7 @@ export async function resolveOrderAttributionSnapshot(
       attributionStoreId: opts.store.id,
       storeExternalId: opts.store.externalId ?? null,
       dealerExternalId: opts.store.dealer?.externalId ?? binding?.dealerExternalId ?? null,
-      beauticianExternalId: binding?.storeStaff?.externalId ?? null,
+      beauticianExternalId: activeStoreStaffExternalId(binding?.storeStaff),
       profitSharable: false,
     };
   }
@@ -122,7 +131,7 @@ export async function resolveOrderAttributionSnapshot(
     attributionStoreId: binding?.storeId ?? null,
     storeExternalId: binding?.store?.externalId ?? null,
     dealerExternalId: binding?.dealerExternalId ?? binding?.store?.dealer?.externalId ?? null,
-    beauticianExternalId: binding?.storeStaff?.externalId ?? null,
+    beauticianExternalId: activeStoreStaffExternalId(binding?.storeStaff),
     profitSharable: false,
   };
 }

@@ -230,6 +230,25 @@ describe('NotifyService.handleEvent（channel.beautician_bound）', () => {
     );
   });
 
+  it('离职交接批量迁移事件（source=ADMIN_HANDOVER）不推送「新顾客绑定」通知', async () => {
+    const { service, notification, channelBinding } = buildService();
+    const res = await service.handleEvent({
+      id: 'evt_handover',
+      type: 'channel.beautician_bound',
+      userId: 'u1',
+      payload: {
+        bindingId: 'b1',
+        storeStaffId: 'st2',
+        employeeId: 'emp_2',
+        source: 'ADMIN_HANDOVER',
+        previousStoreStaffId: 'st1',
+      },
+    } as any);
+    expect(res).toBeNull();
+    expect(channelBinding.findUnique).not.toHaveBeenCalled();
+    expect(notification.create).not.toHaveBeenCalled();
+  });
+
   it('Employee 缺 wecomUserid → 记 SKIPPED 并记日志', async () => {
     const { service, notification, channelBinding, sender } = buildService();
     channelBinding.findUnique.mockResolvedValue({

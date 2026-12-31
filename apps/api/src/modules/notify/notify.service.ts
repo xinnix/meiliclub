@@ -133,6 +133,8 @@ export class NotifyService {
       this.logger.warn(`channel.beautician_bound 事件缺 bindingId event=${event.id}`);
       return null;
     }
+    // 离职交接批量迁移的绑定变更不是「新顾客绑定」：不推给接手人，避免 N 条通知刷屏
+    if (payload.source === 'ADMIN_HANDOVER') return null;
 
     const binding = await this.prisma.channelBinding.findUnique({
       where: { id: bindingId },

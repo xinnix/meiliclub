@@ -197,3 +197,63 @@ export const UpdateEmployeePhoneSchema = z
   })
   .strict();
 export type UpdateEmployeePhoneInput = z.infer<typeof UpdateEmployeePhoneSchema>;
+
+// ============================================
+// 管理端 · 美容师离职交接（P0）
+// ============================================
+
+/** 交接迁移项开关（缺省全开；clearContactOwner / returnTasksToPool 为无接手人时的显式选项） */
+export const BeauticianHandoverMigratorsSchema = z
+  .object({
+    /** 渠道绑定（ChannelBinding ACTIVE）迁移给接手 StoreStaff / 清空美容师槽位 */
+    channelBinding: z.boolean().optional(),
+    /** 企微归属销售（Contact.ownerEmployeeId）改派 */
+    contactOwner: z.boolean().optional(),
+    /** 专属顾问分配单（AdvisorAssignment ACTIVE）收回 / 新建给接手 Employee */
+    advisorAssignment: z.boolean().optional(),
+    /** 员工端/企微待办（CopilotTask PENDING）改派 / 退回公共池 */
+    copilotTasks: z.boolean().optional(),
+    /** 无接手 Employee 时把 Contact.ownerEmployeeId 置空（回到无主） */
+    clearContactOwner: z.boolean().optional(),
+    /** 待办任务强制退回公共池（不指定接手人） */
+    returnTasksToPool: z.boolean().optional(),
+  })
+  .strict();
+export type BeauticianHandoverMigrators = z.infer<typeof BeauticianHandoverMigratorsSchema>;
+
+const beauticianHandoverBaseShape = {
+  /** 离职 StoreStaff id（可只停用美容师身份） */
+  storeStaffId: z.string().min(1).optional(),
+  /** 离职 Employee id（可只停用企微成员身份） */
+  employeeId: z.string().min(1).optional(),
+  /** 接手 StoreStaff id（null/缺省 = 清空美容师槽位、保留门店槽位） */
+  targetStoreStaffId: z.string().min(1).nullable().optional(),
+  /** 接手 Employee id（缺省回退接手 StoreStaff 已配对的 Employee） */
+  targetEmployeeId: z.string().min(1).nullable().optional(),
+  /** 跨店迁移显式确认（接手美容师不在同一门店时必须为 true） */
+  allowCrossStore: z.boolean().optional(),
+  migrators: BeauticianHandoverMigratorsSchema.optional(),
+};
+
+const handoverRefine = (v: { storeStaffId?: string; employeeId?: string }) =>
+  Boolean(v.storeStaffId || v.employeeId);
+
+/** 离职交接预览输入（dry-run） */
+export const BeauticianHandoverInputSchema = z
+  .object(beauticianHandoverBaseShape)
+  .strict()
+  .refine(handoverRefine, {
+    message: 'storeStaffId 与 employeeId 至少提供一个',
+    path: ['storeStaffId'],
+  });
+export type BeauticianHandoverInput = z.infer<typeof BeauticianHandoverInputSchema>;
+
+/** 离职交接正式执行输入（须显式 confirm=true） */
+export const ExecuteBeauticianHandoverSchema = z
+  .object({ ...beauticianHandoverBaseShape, confirm: z.literal(true) })
+  .strict()
+  .refine(handoverRefine, {
+    message: 'storeStaffId 与 employeeId 至少提供一个',
+    path: ['storeStaffId'],
+  });
+export type ExecuteBeauticianHandoverInput = z.infer<typeof ExecuteBeauticianHandoverSchema>;

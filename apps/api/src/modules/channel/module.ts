@@ -9,6 +9,7 @@ import { WecomDeptMappingService } from './services/wecom-dept-mapping.service';
 import { StoreCouponClaimService } from './services/store-coupon-claim.service';
 import { StoreVisitExpiryService } from './services/store-visit-expiry.service';
 import { ChannelGuideStoresService } from './services/channel-guide-stores.service';
+import { BeauticianHandoverService } from './services/beautician-handover.service';
 import { StaffMonoClientService } from '../staff/services/staff-mono-client.service';
 import { WecomModule } from '../wecom/module';
 import { EmployeeModule } from '../employee/module';
@@ -37,6 +38,7 @@ import { EmployeeModule } from '../employee/module';
     StoreVisitExpiryService,
     // 管理端「美导与门店」只读（item 124）：透传 mono guide_stores 查询
     ChannelGuideStoresService,
+    BeauticianHandoverService,
     StaffMonoClientService,
     RedisService,
   ],
@@ -47,6 +49,7 @@ import { EmployeeModule } from '../employee/module';
     WecomDeptMappingService,
     ChannelGuideStoresService,
     StoreCouponClaimService,
+    BeauticianHandoverService,
   ],
 })
 export class ChannelModule {}

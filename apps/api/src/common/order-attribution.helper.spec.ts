@@ -48,7 +48,7 @@ describe('order-attribution.helper', () => {
           storeId: 'st_1',
           dealerExternalId: null,
           store: { id: 'st_1', externalId: 101, dealer: { externalId: 201 } },
-          storeStaff: { externalId: 301 },
+          storeStaff: { externalId: 301, isActive: true },
         })),
       },
     };
@@ -59,6 +59,64 @@ describe('order-attribution.helper', () => {
       storeExternalId: 101,
       dealerExternalId: 201,
       beauticianExternalId: 301,
+      profitSharable: false,
+    });
+  });
+
+  it('resolveOrderAttributionSnapshot：离职/停用 StoreStaff（isActive=false）不再冻结进新单，门店快照不受影响', async () => {
+    const client: any = {
+      channelBinding: {
+        findFirst: vi.fn(async (args: any) => {
+          expect(args.select.storeStaff.select.isActive).toBe(true);
+          return {
+            storeId: 'st_1',
+            dealerExternalId: 202,
+            store: { id: 'st_1', externalId: 102, dealer: { externalId: 202 } },
+            storeStaff: { externalId: 302, isActive: false },
+          };
+        }),
+      },
+    };
+
+    await expect(resolveOrderAttributionSnapshot(client, { userId: 'u1' })).resolves.toEqual({
+      attributionStoreId: 'st_1',
+      storeExternalId: 102,
+      dealerExternalId: 202,
+      beauticianExternalId: null,
+      profitSharable: false,
+    });
+
+    // 带 store 参数时：门店/经销商以 store 为准，离职美容师同样为 null
+    await expect(
+      resolveOrderAttributionSnapshot(client, {
+        userId: 'u1',
+        store: { id: 'st_pos', externalId: 902, dealer: { externalId: 802 } },
+      }),
+    ).resolves.toEqual({
+      attributionStoreId: 'st_pos',
+      storeExternalId: 902,
+      dealerExternalId: 802,
+      beauticianExternalId: null,
+      profitSharable: false,
+    });
+  });
+
+  it('resolveOrderAttributionSnapshot：storeStaff 为 null（无美容师槽位）时美容师为 null', async () => {
+    const client: any = {
+      channelBinding: {
+        findFirst: vi.fn(async () => ({
+          storeId: 'st_1',
+          dealerExternalId: null,
+          store: { id: 'st_1', externalId: 103, dealer: { externalId: null } },
+          storeStaff: null,
+        })),
+      },
+    };
+    await expect(resolveOrderAttributionSnapshot(client, { userId: 'u1' })).resolves.toEqual({
+      attributionStoreId: 'st_1',
+      storeExternalId: 103,
+      dealerExternalId: null,
+      beauticianExternalId: null,
       profitSharable: false,
     });
   });

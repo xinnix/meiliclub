@@ -4893,6 +4893,9 @@ export {
   ChannelBindingResultSchema,
   OrderBeauticianGuideStaffSchema,
   OrderBeauticianGuideResponseSchema,
+  BeauticianHandoverMigratorsSchema,
+  BeauticianHandoverInputSchema,
+  ExecuteBeauticianHandoverSchema,
 } from './channel.js';
 export type {
   ChannelStoreListQuery,
@@ -4911,6 +4914,9 @@ export type {
   ChannelBindingResult,
   OrderBeauticianGuideStaff,
   OrderBeauticianGuideResponse,
+  BeauticianHandoverMigrators,
+  BeauticianHandoverInput,
+  ExecuteBeauticianHandoverInput,
 } from './channel.js';
 export {
   CouponApplyScopeTypeSchema,
