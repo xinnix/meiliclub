@@ -21,19 +21,28 @@ const BASE_TIME = new Date(2026, 11, 24, 10, 0, 0).getTime()
 
 function makeRecorderMock() {
   let stopCb: ((res: { tempFilePath?: string }) => void) | null = null
-  let errorCb: ((res: { errMsg?: string }) => void) | null = null
-  return {
+  let errorCb: ((res: { errMsg?: string; errno?: number }) => void) | null = null
+  let startCb: (() => void) | null = null
+  const mock = {
+    autoStart: true,
+    onStart: vi.fn((cb: () => void) => {
+      startCb = cb
+    }),
     onStop: vi.fn((cb: (res: { tempFilePath?: string }) => void) => {
       stopCb = cb
     }),
-    onError: vi.fn((cb: (res: { errMsg?: string }) => void) => {
+    onError: vi.fn((cb: (res: { errMsg?: string; errno?: number }) => void) => {
       errorCb = cb
     }),
-    start: vi.fn(),
+    start: vi.fn(() => {
+      if (mock.autoStart) startCb?.()
+    }),
     stop: vi.fn(),
+    emitStart: () => startCb?.(),
     emitStop: (tempFilePath = '/tmp/voice.mp3') => stopCb?.({ tempFilePath }),
-    emitError: (errMsg = '') => errorCb?.({ errMsg }),
+    emitError: (errMsg = '', errno?: number) => errorCb?.({ errMsg, errno }),
   }
+  return mock
 }
 
 type RecorderMock = ReturnType<typeof makeRecorderMock>
@@ -45,6 +54,8 @@ let uniMock: {
   showModal: ReturnType<typeof vi.fn>
   openSetting: ReturnType<typeof vi.fn>
   vibrateShort: ReturnType<typeof vi.fn>
+  getSetting?: ReturnType<typeof vi.fn>
+  authorize?: ReturnType<typeof vi.fn>
 }
 let onTranscribed: ReturnType<typeof vi.fn>
 
@@ -560,5 +571,222 @@ describe('起录振动反馈', () => {
     } finally {
       ;(uniMock as any).vibrateShort = prev
     }
+  })
+})
+
+describe('录音权限预检与授权流程', () => {
+  it('已授权（scope.record===true）直接起录，不弹任何授权弹窗', async () => {
+    uniMock.getSetting = vi.fn(({ success }: any) =>
+      success({ authSetting: { 'scope.record': true } }),
+    )
+    uniMock.authorize = vi.fn()
+    const voice = createAssistantVoice(onTranscribed)
+    expect(voice.startHold(touchAt(300))).toBe(true)
+    await flushPromises()
+    expect(recorder.start).toHaveBeenCalledWith({ format: 'mp3', duration: MAX_RECORD_MS })
+    expect(voice.recording.value).toBe(true)
+    expect(voice.starting.value).toBe(false)
+    expect(uniMock.showModal).not.toHaveBeenCalled()
+    expect(uniMock.authorize).not.toHaveBeenCalled()
+  })
+
+  it('未授权长按不起录；确认去授权→authorize 成功→toast 提示再次按压；再次按压正常起录', async () => {
+    let granted = false
+    uniMock.getSetting = vi.fn(({ success }: any) =>
+      success({ authSetting: granted ? { 'scope.record': true } : {} }),
+    )
+    uniMock.authorize = vi.fn(({ success }: any) => {
+      granted = true
+      success()
+    })
+    uniMock.showModal.mockImplementation(({ success }: any) => success({ confirm: true }))
+    const voice = createAssistantVoice(onTranscribed)
+
+    voice.startHold(touchAt(300))
+    await flushPromises()
+    expect(recorder.start).not.toHaveBeenCalled()
+    expect(voice.recording.value).toBe(false)
+    expect(voice.starting.value).toBe(false)
+    expect(uniMock.showModal).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmText: '去授权' }),
+    )
+    expect(uniMock.authorize).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: 'scope.record' }),
+    )
+    expect(uniMock.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '已开启麦克风权限，请再次按住说话' }),
+    )
+    expect(voice.recording.value).toBe(false)
+
+    // 再次按压：已授权直接起录
+    uniMock.showToast.mockClear()
+    uniMock.showModal.mockClear()
+    expect(voice.startHold(touchAt(300))).toBe(true)
+    await flushPromises()
+    expect(recorder.start).toHaveBeenCalledTimes(1)
+    expect(voice.recording.value).toBe(true)
+    expect(voice.starting.value).toBe(false)
+    expect(uniMock.showModal).not.toHaveBeenCalled()
+  })
+
+  it('未授权弹窗期间松手：静默复位、不报错不卡态，后续不自动起录', async () => {
+    uniMock.getSetting = vi.fn(({ success }: any) => success({ authSetting: {} }))
+    uniMock.authorize = vi.fn(({ success }: any) => success())
+    uniMock.showModal.mockImplementation(() => {})
+    const voice = createAssistantVoice(onTranscribed)
+
+    voice.startHold(touchAt(300))
+    await flushPromises()
+    expect(voice.starting.value).toBe(true)
+    expect(voice.recording.value).toBe(false)
+    voice.endHold()
+    expect(voice.starting.value).toBe(false)
+    expect(voice.recording.value).toBe(false)
+    expect(recorder.start).not.toHaveBeenCalled()
+    expect(uniMock.showToast).not.toHaveBeenCalled()
+  })
+
+  it('authorize 拒绝（此前已拒绝过）→ 引导 openSetting 设置页', async () => {
+    uniMock.getSetting = vi.fn(({ success }: any) => success({ authSetting: {} }))
+    uniMock.authorize = vi.fn(({ fail }: any) => fail({ errMsg: 'authorize:fail auth deny' }))
+    uniMock.showModal
+      .mockImplementationOnce(({ success }: any) => success({ confirm: true }))
+      .mockImplementationOnce(({ success }: any) => success({ confirm: true }))
+    const voice = createAssistantVoice(onTranscribed)
+
+    voice.startHold(touchAt(300))
+    await flushPromises()
+    expect(recorder.start).not.toHaveBeenCalled()
+    expect(uniMock.showModal).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: '需要录音权限', confirmText: '去设置' }),
+    )
+    expect(uniMock.openSetting).toHaveBeenCalledTimes(1)
+  })
+
+  it('隐私授权被拒 → 提示需同意隐私保护指引，不调用 authorize 也不起录', async () => {
+    vi.stubGlobal('wx', {
+      getPrivacySetting: ({ success }: any) => success({ needAuthorization: true }),
+      requirePrivacyAuthorize: ({ fail }: any) =>
+        fail({ errMsg: 'privacy permission is not authorized' }),
+    })
+    uniMock.getSetting = vi.fn(({ success }: any) => success({ authSetting: {} }))
+    uniMock.authorize = vi.fn()
+    const voice = createAssistantVoice(onTranscribed)
+
+    voice.startHold(touchAt(300))
+    await flushPromises()
+    expect(recorder.start).not.toHaveBeenCalled()
+    expect(voice.recording.value).toBe(false)
+    expect(uniMock.authorize).not.toHaveBeenCalled()
+    expect(uniMock.showModal).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '需要同意隐私保护指引' }),
+    )
+    expect(uniMock.openSetting).not.toHaveBeenCalled()
+  })
+})
+
+describe('onError 精确分类', () => {
+  it('隐私协议未声明（errno 112）→ toast 服务暂不可用 + console.error，不引导 openSetting', () => {
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold(touchAt(300))
+    recorder.emitError(
+      'operateRecorder:fail api scope is not declared in the privacy agreement',
+      112,
+    )
+    expect(voice.recording.value).toBe(false)
+    expect(uniMock.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '语音服务暂不可用，请稍后再试' }),
+    )
+    expect(uniMock.showModal).not.toHaveBeenCalled()
+    expect(uniMock.openSetting).not.toHaveBeenCalled()
+    expect(console.error).toHaveBeenCalled()
+  })
+
+  it('隐私协议未同意（privacy permission is not authorized）→ 提示隐私保护指引，不误判为 scope 拒绝', () => {
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold(touchAt(300))
+    recorder.emitError('privacy permission is not authorized')
+    expect(voice.recording.value).toBe(false)
+    expect(uniMock.showModal).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '需要同意隐私保护指引' }),
+    )
+    expect(uniMock.openSetting).not.toHaveBeenCalled()
+  })
+
+  it('scope 授权拒绝 → 仍需「需要录音权限」弹窗引导设置页', () => {
+    uniMock.showModal.mockImplementation(({ success }: any) => success({ confirm: true }))
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold(touchAt(300))
+    recorder.emitError('operateRecorder:fail auth deny')
+    expect(uniMock.showModal).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '需要录音权限', confirmText: '去设置' }),
+    )
+    expect(uniMock.openSetting).toHaveBeenCalled()
+  })
+
+  it('其他错误 → 录音失败，请重试', () => {
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold(touchAt(300))
+    recorder.emitError('operateRecorder:fail system error')
+    expect(uniMock.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '录音失败，请重试' }),
+    )
+  })
+})
+
+describe('onStart 前松手/取消静默复位', () => {
+  it('已请求但 onStart 未到，松手静默复位；随后 onStart 静默停掉录音器，onStop 不转写不报错', async () => {
+    recorder.autoStart = false
+    asrTranscript.mockResolvedValue('不该出现')
+    const voice = createAssistantVoice(onTranscribed)
+
+    voice.startHold(touchAt(300))
+    expect(recorder.start).toHaveBeenCalledTimes(1)
+    expect(voice.starting.value).toBe(true)
+    expect(voice.recording.value).toBe(false)
+
+    voice.endHold()
+    expect(voice.starting.value).toBe(false)
+    expect(voice.recording.value).toBe(false)
+    expect(uniMock.showToast).not.toHaveBeenCalled()
+    expect(recorder.stop).not.toHaveBeenCalled()
+
+    recorder.emitStart()
+    expect(voice.recording.value).toBe(false)
+    expect(recorder.stop).toHaveBeenCalledTimes(1)
+
+    recorder.emitStop('/tmp/stale.mp3')
+    await flushPromises()
+    expect(asrTranscript).not.toHaveBeenCalled()
+    expect(onTranscribed).not.toHaveBeenCalled()
+    expect(voice.transcribing.value).toBe(false)
+    expect(uniMock.showToast).not.toHaveBeenCalled()
+  })
+
+  it('onStart 前 cancel 静默复位，不弹已取消 toast，不卡状态', () => {
+    recorder.autoStart = false
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold(touchAt(300))
+    voice.cancel()
+    expect(voice.starting.value).toBe(false)
+    expect(voice.recording.value).toBe(false)
+    expect(uniMock.showToast).not.toHaveBeenCalled()
+    recorder.emitStart()
+    expect(recorder.stop).toHaveBeenCalledTimes(1)
+    expect(voice.recording.value).toBe(false)
+  })
+
+  it('onStart 正常到达后才进入录音态并开始计时，振动一次', () => {
+    recorder.autoStart = false
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold(touchAt(300))
+    expect(voice.recording.value).toBe(false)
+    expect(uniMock.vibrateShort).not.toHaveBeenCalled()
+    recorder.emitStart()
+    expect(voice.recording.value).toBe(true)
+    expect(voice.starting.value).toBe(false)
+    expect(uniMock.vibrateShort).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(2000)
+    expect(voice.elapsed.value).toBe(2)
   })
 })

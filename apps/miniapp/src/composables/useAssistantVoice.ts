@@ -1,10 +1,19 @@
+import type { RecordPermissionResult } from '@/utils/record-permission'
 import { computed, ref } from 'vue'
 import { assistantApi } from '@/api/assistant'
+import {
+  checkPrivacyAuthorization,
+  classifyRecordError,
+  ensureRecordPermission,
+  hasRecordPermissionApi,
+} from '@/utils/record-permission'
 
 /**
  * 小芬「按住说话」语音状态机（悬浮球长按浮层与对话面板共用）：
  * - 按下起录 → 松手默认直发（action='send'）；上滑 ≥40px 松手取消；右滑 ≥60px 转文字（action='to_text'）；
- * - 微信小程序走 RecorderManager + `/assistant/asr`（800ms~60s，权限拒绝引导 openSetting）；
+ * - 微信小程序起录前先做录音权限预检（隐私保护指引 → scope.record → 说明弹窗 → authorize），未授权不起录；
+ * - 注册 recorder.onStart 区分「已请求未真正起录」与「录音中」，onStart 前松手/取消静默复位；
+ * - 微信小程序走 RecorderManager + `/assistant/asr`（800ms~60s），错误按隐私/权限/其他精确分类；
  * - H5 / 桌面浏览器无人录音能力时自动进入本地模拟录音（仅展示浮层与计时，不发起转写，松手提示使用小程序）；
  * - 松手坐标兜底：部分容器会吞 touchmove，松手位置相对按下位置上移/右移超阈值同样生效。
  */
@@ -113,6 +122,8 @@ export function createAssistantVoice(
   },
 ) {
   const recording = ref(false)
+  /** 已发起按压但尚未真正起录（权限预检 / 等待 onStart） */
+  const starting = ref(false)
   const transcribing = ref(false)
   const simulated = ref(false)
   /** 录音已进行秒数（录音中每秒递增，封顶 MAX_RECORD_SECONDS） */
@@ -128,6 +139,16 @@ export function createAssistantVoice(
   let pressStartY: number | null = null
   let cancelled = false
   let stopping = false
+  /** 当前按压是否仍处于按住状态 */
+  let pressActive = false
+  /** 按压序号：松手/取消后递增，使过期的权限回调/异步起录失效 */
+  let pressSerial = 0
+  /** 已调用 recorder.start 但尚未收到 onStart */
+  let awaitingOnStart = false
+  /** 静默丢弃下一次 onStop（onStart 前已松手/取消，起录后立即停掉） */
+  let ignoreStopOnce = false
+  /** 进行中的权限预检（含说明/引导弹窗），避免重复弹窗 */
+  let permissionFlowPromise: Promise<RecordPermissionResult> | null = null
   /** 当前按压是否来自 touch（松手时刷新 lastTouchAt 以忽略紧随其后的合成 mouse 事件） */
   let activeIsTouch = false
   let lastTouchAt = 0
@@ -162,8 +183,10 @@ export function createAssistantVoice(
 
   function resetRecordingState() {
     recording.value = false
+    starting.value = false
     simulated.value = false
     stopping = false
+    pressActive = false
     gesture.value = 'send'
     stopElapsedTimer()
   }
@@ -214,23 +237,67 @@ export function createAssistantVoice(
   function ensureRecorder(): UniApp.RecorderManager {
     if (recorder) return recorder
     recorder = uni.getRecorderManager()
-    recorder.onStop((res) => finishRecording(res.tempFilePath))
+    recorder.onStart(() => {
+      if (!awaitingOnStart) return
+      awaitingOnStart = false
+      if (!starting.value || !pressActive || cancelled) {
+        // onStart 前已松手/取消：静默停掉录音器，不进入录音/转写态，不残留浮层
+        silentlyStopRecorder()
+        return
+      }
+      starting.value = false
+      recording.value = true
+      recordStartAt = Date.now()
+      startElapsedTimer(false)
+      vibrateOnRecordStart()
+    })
+    recorder.onStop((res) => {
+      if (ignoreStopOnce) {
+        ignoreStopOnce = false
+        return
+      }
+      if (!recording.value) return
+      finishRecording(res.tempFilePath)
+    })
     recorder.onError((res) => {
+      const errMsg = res?.errMsg ?? ''
+      const errno = (res as { errno?: number })?.errno
+      awaitingOnStart = false
+      pressSerial++
       resetRecordingState()
       cancelled = false
       releaseAction = 'send'
-      // 授权拒绝（start 时自动弹授权窗，用户拒绝后走这里）：引导去设置页开权限
-      if (/auth|deny|permission/i.test(res.errMsg ?? '')) {
+      const kind = classifyRecordError(errMsg, errno)
+      if (kind === 'privacy-not-declared') {
+        console.error('录音错误（隐私协议未声明录音接口）:', { errno, errMsg })
+        uni.showToast({ title: '语音服务暂不可用，请稍后再试', icon: 'none' })
+        return
+      }
+      if (kind === 'privacy-not-authorized') {
+        guidePrivacyAgreement()
+        return
+      }
+      if (kind === 'scope-denied') {
         guideOpenSetting()
         return
       }
-      console.error('录音错误:', res.errMsg)
+      console.error('录音错误:', errMsg)
       uni.showToast({ title: '录音失败，请重试', icon: 'none' })
     })
     return recorder
   }
 
-  /** 授权拒绝：start fail（auth deny）→ 弹窗引导去设置页开权限 */
+  /** onStart 前已松手/取消但录音器随后真正起录：静默停掉并忽略随后的 onStop */
+  function silentlyStopRecorder() {
+    ignoreStopOnce = true
+    try {
+      recorder?.stop()
+    } catch {
+      ignoreStopOnce = false
+    }
+  }
+
+  /** 授权拒绝：onError（auth deny）→ 弹窗引导去设置页开权限 */
   function guideOpenSetting() {
     uni.showModal({
       title: '需要录音权限',
@@ -240,6 +307,127 @@ export function createAssistantVoice(
         if (res.confirm) uni.openSetting()
       },
     })
+  }
+
+  /** 隐私协议未同意：提示需同意《用户隐私保护指引》，确认后重新拉起隐私授权 */
+  function guidePrivacyAgreement() {
+    try {
+      uni.showModal({
+        title: '需要同意隐私保护指引',
+        content: '小芬语音输入需要使用麦克风，请先同意《用户隐私保护指引》后再试',
+        confirmText: '去同意',
+        cancelText: '取消',
+        success: (res) => {
+          if (!res.confirm) return
+          void checkPrivacyAuthorization().then((privacy) => {
+            if (privacy.ok) {
+              uni.showToast({ title: '已同意隐私保护指引，请再次按住说话', icon: 'none' })
+            }
+          })
+        },
+      })
+    } catch {
+      // 弹窗失败静默忽略，不阻断主流程
+    }
+  }
+
+  /** 授权前说明弹窗：确认「去授权」后由调用方触发 uni.authorize */
+  function confirmRecordPermissionModal(): Promise<boolean> {
+    return new Promise((resolve) => {
+      try {
+        uni.showModal({
+          title: '需要录音权限',
+          content: '小芬语音输入需要使用麦克风，请允许使用麦克风权限',
+          confirmText: '去授权',
+          cancelText: '暂不',
+          success: (res) => resolve(Boolean(res?.confirm)),
+          fail: () => resolve(false),
+        })
+      } catch {
+        resolve(false)
+      }
+    })
+  }
+
+  /** 统一权限预检流程（同一时刻只跑一条，避免重复弹窗） */
+  function runPermissionFlow(): Promise<RecordPermissionResult> {
+    if (permissionFlowPromise) return permissionFlowPromise
+    if (!hasRecordPermissionApi()) {
+      return Promise.resolve({ ok: true, reason: 'unsupported' })
+    }
+    permissionFlowPromise = ensureRecordPermission({
+      beforeAuthorize: confirmRecordPermissionModal,
+    })
+      .then((result) => {
+        if (result.ok && result.reason === 'authorized') {
+          uni.showToast({ title: '已开启麦克风权限，请再次按住说话', icon: 'none' })
+        } else if (!result.ok) {
+          if (result.reason === 'privacy-declined') guidePrivacyAgreement()
+          else if (result.needOpenSetting) guideOpenSetting()
+        }
+        return result
+      })
+      .catch((e: unknown) => {
+        console.error('录音权限预检异常:', e)
+        return { ok: true, reason: 'unsupported' } as RecordPermissionResult
+      })
+      .finally(() => {
+        permissionFlowPromise = null
+      })
+    return permissionFlowPromise
+  }
+
+  /** 面板进入语音模式等场景的权限预检（未授权时弹说明/引导，不直接起录） */
+  function precheckPermission(): Promise<RecordPermissionResult> {
+    if (options?.simulate === true || isSimulatedVoiceEnv()) {
+      return Promise.resolve({ ok: true, reason: 'unsupported' })
+    }
+    return runPermissionFlow()
+  }
+
+  /** 静默复位尚未起录的按压态（权限引导/onStart 前松手或取消），不提示、不转写 */
+  function abortPendingStart() {
+    pressActive = false
+    pressSerial++
+    starting.value = false
+    gesture.value = 'send'
+    pressStartX = null
+    pressStartY = null
+    cancelled = false
+    releaseAction = 'send'
+    stopping = false
+    stopElapsedTimer()
+    // awaitingOnStart 保留：onStart 到达时据此静默停掉录音器
+  }
+
+  /** 真正发起录音器启动（已授权路径） */
+  function startRecorder(token: number) {
+    if (token !== pressSerial || !pressActive || cancelled) return
+    starting.value = true
+    try {
+      const rec = ensureRecorder()
+      awaitingOnStart = true
+      rec.start({ format: 'mp3', duration: MAX_RECORD_MS })
+    } catch (e) {
+      awaitingOnStart = false
+      resetRecordingState()
+      cancelled = false
+      releaseAction = 'send'
+      console.error('录音启动失败:', e)
+      uni.showToast({ title: '录音失败，请重试', icon: 'none' })
+    }
+  }
+
+  async function runPermissionThenStart(token: number) {
+    const result = await runPermissionFlow()
+    if (token !== pressSerial) return
+    // authorize 刚成功时已提示用户再次按住说话，不自动起录
+    const readyToStart = result.ok && result.reason !== 'authorized'
+    if (!readyToStart || !pressActive || cancelled) {
+      if (starting.value) abortPendingStart()
+      return
+    }
+    startRecorder(token)
   }
 
   /** 根据坐标刷新手势意图（上滑优先判定取消，其次右滑判定转文字） */
@@ -255,12 +443,22 @@ export function createAssistantVoice(
     }
   }
 
-  /** 按下开始录音（幂等防重入：touch/mouse 双绑可能重复触发），返回是否真正起录 */
+  /**
+   * 按下开始录音（幂等防重入：touch/mouse 双绑可能重复触发）。
+   * 返回本次按压是否被语音流程接管（已起录 / 等待 onStart / 进入权限引导）；是否真正录音看 recording。
+   */
   function startHold(e?: VoicePressEvent): boolean {
     const isTouch = Array.isArray(e?.touches)
     const now = Date.now()
     if (!isTouch && now - lastTouchAt < SYNTHETIC_MOUSE_GUARD_MS) return false
-    if (recording.value || transcribing.value || options?.canRecord?.() === false) return false
+    if (
+      recording.value ||
+      starting.value ||
+      transcribing.value ||
+      options?.canRecord?.() === false
+    ) {
+      return false
+    }
     activeIsTouch = isTouch
     if (isTouch) lastTouchAt = now
     const pt = pointOf(e)
@@ -271,21 +469,26 @@ export function createAssistantVoice(
     stopping = false
     gesture.value = 'send'
     releaseAction = 'send'
+    pressActive = true
+    const token = ++pressSerial
     const useSimulated = options?.simulate === true || isSimulatedVoiceEnv()
     if (useSimulated) {
       simulated.value = true
       recording.value = true
+      starting.value = false
       startElapsedTimer(true)
       vibrateOnRecordStart()
       return true
     }
-    // 未授权时 start() 自动弹授权窗；拒绝走 onError（auth deny）→ 引导 openSetting
-    const rec = ensureRecorder()
-    rec.start({ format: 'mp3', duration: MAX_RECORD_MS })
     simulated.value = false
-    recording.value = true
-    startElapsedTimer(false)
-    vibrateOnRecordStart()
+    if (!hasRecordPermissionApi()) {
+      // 无显式权限 API（旧端兼容）：保持原有直接起录行为
+      startRecorder(token)
+      return true
+    }
+    // 起录前先做权限预检：未授权时不调用 recorder.start、不进入录音态
+    starting.value = true
+    void runPermissionThenStart(token)
     return true
   }
 
@@ -302,6 +505,13 @@ export function createAssistantVoice(
    * 只要松手位置相对按下位置偏移超阈值即按对应手势处理；滑回则恢复直发。
    */
   function endHold(e?: VoicePressEvent) {
+    if (starting.value && !recording.value) {
+      // 尚未真正起录（权限预检/等待 onStart）：静默复位，不报错、不卡态
+      if (activeIsTouch) lastTouchAt = Date.now()
+      activeIsTouch = false
+      abortPendingStart()
+      return
+    }
     if (!recording.value) return
     if (activeIsTouch) lastTouchAt = Date.now()
     activeIsTouch = false
@@ -341,6 +551,11 @@ export function createAssistantVoice(
    * 待 onStop 回调时按取消丢弃，不会误上传转写。
    */
   function cancel() {
+    if (starting.value && !recording.value) {
+      activeIsTouch = false
+      abortPendingStart()
+      return
+    }
     if (!recording.value) return
     cancelled = true
     if (stopping) return
@@ -359,11 +574,13 @@ export function createAssistantVoice(
 
   return {
     recording,
+    starting,
     transcribing,
     simulated,
     elapsed,
     gesture,
     cancelPending,
+    precheckPermission,
     startHold,
     moveHold,
     endHold,

@@ -6,6 +6,7 @@ import { createAssistantVoice } from './useAssistantVoice'
  * 小芬面板输入栏的语音模式交互状态：
  * - 话筒图标 ↔ 键盘图标切换文字 / 语音模式；
  * - 语音模式内「按住说话」：松手默认直接发送；上滑 ≥40px 取消；右滑 ≥60px 松手后转写回填输入框编辑；
+ * - 进入语音模式与按住说话均走录音权限预检（未授权不起录，先弹说明/引导授权）；
  * - 转写结果交给调用方（onSend 直发 / onToText 回填），与回复中（sending）互斥；
  * - 语音不可用（ASR 未配置）时不可进入语音模式。
  */
@@ -35,10 +36,11 @@ export function createAssistantVoiceMode(options: {
     { canRecord: () => !options.isTyping() },
   )
 
-  /** 进入语音模式（不可用或转写中不进入） */
+  /** 进入语音模式（不可用或转写中不进入）；同时触发录音权限预检，未授权时弹说明/引导 */
   function enterVoiceMode() {
     if (!options.isAvailable() || voice.transcribing.value) return
     voiceMode.value = true
+    void voice.precheckPermission()
   }
 
   /** 退出语音模式：录音中先取消 */
@@ -83,6 +85,7 @@ export function createAssistantVoiceMode(options: {
   return {
     voiceMode,
     recording: voice.recording,
+    starting: voice.starting,
     transcribing: voice.transcribing,
     simulated: voice.simulated,
     elapsed: voice.elapsed,

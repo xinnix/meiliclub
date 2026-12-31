@@ -14,19 +14,28 @@ const BASE_TIME = new Date(2026, 11, 24, 10, 0, 0).getTime()
 
 function makeRecorderMock() {
   let stopCb: ((res: { tempFilePath?: string }) => void) | null = null
-  let errorCb: ((res: { errMsg?: string }) => void) | null = null
-  return {
+  let errorCb: ((res: { errMsg?: string; errno?: number }) => void) | null = null
+  let startCb: (() => void) | null = null
+  const mock = {
+    autoStart: true,
+    onStart: vi.fn((cb: () => void) => {
+      startCb = cb
+    }),
     onStop: vi.fn((cb: (res: { tempFilePath?: string }) => void) => {
       stopCb = cb
     }),
-    onError: vi.fn((cb: (res: { errMsg?: string }) => void) => {
+    onError: vi.fn((cb: (res: { errMsg?: string; errno?: number }) => void) => {
       errorCb = cb
     }),
-    start: vi.fn(),
+    start: vi.fn(() => {
+      if (mock.autoStart) startCb?.()
+    }),
     stop: vi.fn(),
+    emitStart: () => startCb?.(),
     emitStop: (tempFilePath = '/tmp/voice.mp3') => stopCb?.({ tempFilePath }),
-    emitError: (errMsg = '') => errorCb?.({ errMsg }),
+    emitError: (errMsg = '', errno?: number) => errorCb?.({ errMsg, errno }),
   }
+  return mock
 }
 
 type RecorderMock = ReturnType<typeof makeRecorderMock>
@@ -37,6 +46,8 @@ let uniMock: {
   showToast: ReturnType<typeof vi.fn>
   showModal: ReturnType<typeof vi.fn>
   openSetting: ReturnType<typeof vi.fn>
+  getSetting?: ReturnType<typeof vi.fn>
+  authorize?: ReturnType<typeof vi.fn>
 }
 
 async function flushPromises() {
@@ -240,5 +251,86 @@ describe('按住说话：松手直发 / 上滑取消 / 右滑转文字', () => {
     expect(ctx.mode.voiceMode.value).toBe(false)
     expect(ctx.mode.recording.value).toBe(false)
     expect(asrTranscript).not.toHaveBeenCalled()
+  })
+})
+
+describe('面板语音权限预检', () => {
+  it('进入语音模式触发权限预检：未授权弹说明/引导弹窗，不直接起录', async () => {
+    uniMock.getSetting = vi.fn(({ success }: any) => success({ authSetting: {} }))
+    uniMock.authorize = vi.fn()
+    uniMock.showModal.mockImplementation(() => {})
+    const ctx = setup()
+
+    ctx.mode.toggleVoiceMode()
+    await flushPromises()
+    expect(ctx.mode.voiceMode.value).toBe(true)
+    expect(uniMock.showModal).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmText: '去授权' }),
+    )
+    expect(ctx.mode.recording.value).toBe(false)
+    expect(recorder.start).not.toHaveBeenCalled()
+  })
+
+  it('进入语音模式时已授权：不弹窗', async () => {
+    uniMock.getSetting = vi.fn(({ success }: any) =>
+      success({ authSetting: { 'scope.record': true } }),
+    )
+    uniMock.authorize = vi.fn()
+    const ctx = setup()
+
+    ctx.mode.toggleVoiceMode()
+    await flushPromises()
+    expect(uniMock.showModal).not.toHaveBeenCalled()
+    expect(uniMock.authorize).not.toHaveBeenCalled()
+  })
+
+  it('未授权按住说话不起录；去授权成功后再次按压正常起录', async () => {
+    let granted = false
+    uniMock.getSetting = vi.fn(({ success }: any) =>
+      success({ authSetting: granted ? { 'scope.record': true } : {} }),
+    )
+    uniMock.authorize = vi.fn(({ success }: any) => {
+      granted = true
+      success()
+    })
+    uniMock.showModal.mockImplementation(({ success }: any) => success({ confirm: true }))
+    const ctx = setup()
+    ctx.mode.toggleVoiceMode()
+    await flushPromises()
+    expect(ctx.mode.voiceMode.value).toBe(true)
+    expect(recorder.start).not.toHaveBeenCalled()
+
+    // 再次按压：已授权直接起录
+    asrTranscript.mockResolvedValueOnce('体检预约')
+    ctx.mode.pressVoiceStart(touchAt(100, 300))
+    await flushPromises()
+    expect(recorder.start).toHaveBeenCalledTimes(1)
+    expect(ctx.mode.recording.value).toBe(true)
+    expect(ctx.mode.starting.value).toBe(false)
+
+    vi.advanceTimersByTime(1200)
+    stopAndEmit('/tmp/ok.mp3')
+    ctx.mode.pressVoiceEnd()
+    await flushPromises()
+    expect(ctx.onSend).toHaveBeenCalledWith('体检预约')
+  })
+
+  it('未授权按住说话弹窗期间松手：静默复位，不报错不卡态', async () => {
+    uniMock.getSetting = vi.fn(({ success }: any) => success({ authSetting: {} }))
+    uniMock.authorize = vi.fn()
+    uniMock.showModal.mockImplementation(() => {})
+    const ctx = setup()
+    ctx.mode.enterVoiceMode()
+    await flushPromises()
+    uniMock.showModal.mockClear()
+
+    ctx.mode.pressVoiceStart(touchAt(100, 300))
+    await flushPromises()
+    expect(ctx.mode.recording.value).toBe(false)
+    ctx.mode.pressVoiceEnd()
+    expect(ctx.mode.starting.value).toBe(false)
+    expect(ctx.mode.recording.value).toBe(false)
+    expect(recorder.start).not.toHaveBeenCalled()
+    expect(uniMock.showToast).not.toHaveBeenCalled()
   })
 })
