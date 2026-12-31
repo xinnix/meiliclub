@@ -206,9 +206,8 @@ const voice = createAssistantVoice(
   { canRecord: () => !sending.value },
 )
 
-const voiceOverlayVisible = computed(
-  () => fabVoiceActive.value || voice.recording.value || voice.transcribing.value,
-)
+// 权限预检/等待 onStart 期间不显示聆听浮层（仅真正录音或转写中展示）
+const voiceOverlayVisible = computed(() => voice.recording.value || voice.transcribing.value)
 
 function openChatHalf() {
   dismissFabHint()
@@ -459,7 +458,7 @@ onUnmounted(() => {
         'is-right': side === 'right',
         'is-idle': idle && !dragging && !fabVoiceActive && !showHint,
         'is-dragging': dragging,
-        'is-voice': fabVoiceActive,
+        'is-voice': fabVoiceActive && voice.recording.value,
       }"
       :style="fabStyle"
       @click="onFabClick"

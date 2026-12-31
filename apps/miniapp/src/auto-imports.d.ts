@@ -38,8 +38,10 @@ declare global {
   const captureShareRefFromLaunch: typeof import('./utils/referral')['captureShareRefFromLaunch']
   const captureSkinShareRef: typeof import('./utils/referral')['captureSkinShareRef']
   const captureStaffSessionFromLaunch: typeof import('./utils/staff-session')['captureStaffSessionFromLaunch']
+  const checkPrivacyAuthorization: typeof import('./utils/record-permission')['checkPrivacyAuthorization']
   const claimDismissedStorageKey: typeof import('./utils/coupon-claim')['claimDismissedStorageKey']
   const clampAiFabTop: typeof import('./utils/ai-fab-layout')['clampAiFabTop']
+  const classifyRecordError: typeof import('./utils/record-permission')['classifyRecordError']
   const clearLastShareRef: typeof import('./utils/referral')['clearLastShareRef']
   const clearLoginCancelled: typeof import('./utils/login-guard')['clearLoginCancelled']
   const clearReferralLocal: typeof import('./utils/referral')['clearReferralLocal']
@@ -74,6 +76,7 @@ declare global {
   const defineComponent: typeof import('vue')['defineComponent']
   const eagerComputed: typeof import('@vueuse/core')['eagerComputed']
   const effectScope: typeof import('vue')['effectScope']
+  const ensureRecordPermission: typeof import('./utils/record-permission')['ensureRecordPermission']
   const ensureSilentLogin: typeof import('./utils/silent-login')['ensureSilentLogin']
   const extendRef: typeof import('@vueuse/core')['extendRef']
   const fillWelcomeSuggestions: typeof import('./utils/ai-chat-helpers')['fillWelcomeSuggestions']
@@ -92,12 +95,14 @@ declare global {
   const getLastShareRef: typeof import('./utils/referral')['getLastShareRef']
   const getMyCode: typeof import('./utils/referral')['getMyCode']
   const getMyCodeSync: typeof import('./utils/referral')['getMyCodeSync']
+  const getRecordScopeState: typeof import('./utils/record-permission')['getRecordScopeState']
   const getSelectableCartItems: typeof import('./utils/cart-availability')['getSelectableCartItems']
   const getStaffSession: typeof import('./utils/staff-session')['getStaffSession']
   const groupCardsByCategory: typeof import('./utils/service-catalog')['groupCardsByCategory']
   const groupSessionsByTime: typeof import('./utils/ai-chat-helpers')['groupSessionsByTime']
   const h: typeof import('vue')['h']
   const hasOriginalPrice: typeof import('./utils/service-catalog')['hasOriginalPrice']
+  const hasRecordPermissionApi: typeof import('./utils/record-permission')['hasRecordPermissionApi']
   const hideLoading: typeof import('./stores/loading')['hideLoading']
   const http: typeof import('./utils/http')['default']
   const ignorableWatch: typeof import('@vueuse/core')['ignorableWatch']
@@ -203,6 +208,7 @@ declare global {
   const refDefault: typeof import('@vueuse/core')['refDefault']
   const refThrottled: typeof import('@vueuse/core')['refThrottled']
   const refWithControl: typeof import('@vueuse/core')['refWithControl']
+  const requestRecordScopeAuthorization: typeof import('./utils/record-permission')['requestRecordScopeAuthorization']
   const requestSubscribeOnce: typeof import('./utils/coupon-claim')['requestSubscribeOnce']
   const reserveChannelsLive: typeof import('./composables/useChannelsLive')['reserveChannelsLive']
   const resolveAiFabTop: typeof import('./utils/ai-fab-layout')['resolveAiFabTop']
@@ -475,6 +481,9 @@ declare global {
   export type { NavEntry, HomeNavApi } from './utils/nav-entry'
   import('./utils/nav-entry')
   // @ts-ignore
+  export type { RecordErrorKind, RecordPermissionReason, RecordPermissionResult, PrivacyCheckResult, RecordScopeState, EnsureRecordPermissionOptions } from './utils/record-permission'
+  import('./utils/record-permission')
+  // @ts-ignore
   export type { ServiceCardGroup, CatalogSelection } from './utils/service-catalog'
   import('./utils/service-catalog')
   // @ts-ignore
@@ -519,8 +528,10 @@ declare module 'vue' {
     readonly captureShareRefFromLaunch: UnwrapRef<typeof import('./utils/referral')['captureShareRefFromLaunch']>
     readonly captureSkinShareRef: UnwrapRef<typeof import('./utils/referral')['captureSkinShareRef']>
     readonly captureStaffSessionFromLaunch: UnwrapRef<typeof import('./utils/staff-session')['captureStaffSessionFromLaunch']>
+    readonly checkPrivacyAuthorization: UnwrapRef<typeof import('./utils/record-permission')['checkPrivacyAuthorization']>
     readonly claimDismissedStorageKey: UnwrapRef<typeof import('./utils/coupon-claim')['claimDismissedStorageKey']>
     readonly clampAiFabTop: UnwrapRef<typeof import('./utils/ai-fab-layout')['clampAiFabTop']>
+    readonly classifyRecordError: UnwrapRef<typeof import('./utils/record-permission')['classifyRecordError']>
     readonly clearLastShareRef: UnwrapRef<typeof import('./utils/referral')['clearLastShareRef']>
     readonly clearLoginCancelled: UnwrapRef<typeof import('./utils/login-guard')['clearLoginCancelled']>
     readonly clearReferralLocal: UnwrapRef<typeof import('./utils/referral')['clearReferralLocal']>
@@ -537,6 +548,7 @@ declare module 'vue' {
     readonly defineAsyncComponent: UnwrapRef<typeof import('vue')['defineAsyncComponent']>
     readonly defineComponent: UnwrapRef<typeof import('vue')['defineComponent']>
     readonly effectScope: UnwrapRef<typeof import('vue')['effectScope']>
+    readonly ensureRecordPermission: UnwrapRef<typeof import('./utils/record-permission')['ensureRecordPermission']>
     readonly ensureSilentLogin: UnwrapRef<typeof import('./utils/silent-login')['ensureSilentLogin']>
     readonly fillWelcomeSuggestions: UnwrapRef<typeof import('./utils/ai-chat-helpers')['fillWelcomeSuggestions']>
     readonly filterCardsByCategory: UnwrapRef<typeof import('./utils/service-catalog')['filterCardsByCategory']>
@@ -554,12 +566,14 @@ declare module 'vue' {
     readonly getLastShareRef: UnwrapRef<typeof import('./utils/referral')['getLastShareRef']>
     readonly getMyCode: UnwrapRef<typeof import('./utils/referral')['getMyCode']>
     readonly getMyCodeSync: UnwrapRef<typeof import('./utils/referral')['getMyCodeSync']>
+    readonly getRecordScopeState: UnwrapRef<typeof import('./utils/record-permission')['getRecordScopeState']>
     readonly getSelectableCartItems: UnwrapRef<typeof import('./utils/cart-availability')['getSelectableCartItems']>
     readonly getStaffSession: UnwrapRef<typeof import('./utils/staff-session')['getStaffSession']>
     readonly groupCardsByCategory: UnwrapRef<typeof import('./utils/service-catalog')['groupCardsByCategory']>
     readonly groupSessionsByTime: UnwrapRef<typeof import('./utils/ai-chat-helpers')['groupSessionsByTime']>
     readonly h: UnwrapRef<typeof import('vue')['h']>
     readonly hasOriginalPrice: UnwrapRef<typeof import('./utils/service-catalog')['hasOriginalPrice']>
+    readonly hasRecordPermissionApi: UnwrapRef<typeof import('./utils/record-permission')['hasRecordPermissionApi']>
     readonly hideLoading: UnwrapRef<typeof import('./stores/loading')['hideLoading']>
     readonly http: UnwrapRef<typeof import('./utils/http')['default']>
     readonly inject: UnwrapRef<typeof import('vue')['inject']>
@@ -642,6 +656,7 @@ declare module 'vue' {
     readonly reactive: UnwrapRef<typeof import('vue')['reactive']>
     readonly readonly: UnwrapRef<typeof import('vue')['readonly']>
     readonly ref: UnwrapRef<typeof import('vue')['ref']>
+    readonly requestRecordScopeAuthorization: UnwrapRef<typeof import('./utils/record-permission')['requestRecordScopeAuthorization']>
     readonly requestSubscribeOnce: UnwrapRef<typeof import('./utils/coupon-claim')['requestSubscribeOnce']>
     readonly reserveChannelsLive: UnwrapRef<typeof import('./composables/useChannelsLive')['reserveChannelsLive']>
     readonly resolveAiFabTop: UnwrapRef<typeof import('./utils/ai-fab-layout')['resolveAiFabTop']>

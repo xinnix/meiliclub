@@ -84,6 +84,11 @@ export default defineManifestConfig({
       'scope.userLocation': {
         desc: '用于按距离展示附近门店，方便你选择领取到店券的门店',
       },
+      // @uni-helper/uni-types 的 manifest 类型未收录 scope.record（录音权限）
+      ...({ 'scope.record': { desc: '用于小芬语音输入，将你的语音转为文字' } } as Record<
+        string,
+        { desc: string }
+      >),
     },
     darkmode: true,
     themeLocation: 'theme.json',
