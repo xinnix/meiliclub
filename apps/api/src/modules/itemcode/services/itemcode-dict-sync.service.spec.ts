@@ -394,6 +394,182 @@ describe('itemcode-dict-sync 增量同步', () => {
   });
 });
 
+describe('itemcode-dict-sync 美容师门店不可变护栏', () => {
+  const expert = EXAMPLE_EXPERTS_PAGE.items[0];
+
+  function existingStaff(overrides: Record<string, unknown> = {}) {
+    return {
+      id: 'staff-local-301',
+      storeId: 'store-local-1',
+      storeExternalId: 88,
+      storeName: expert.storeName,
+      isActive: true,
+      ...overrides,
+    };
+  }
+
+  it('在职跨店：保留旧门店三字段、其余字段照常更新、不清理绑定并打 warn', async () => {
+    const prisma = makePrisma();
+    prisma.store.findUnique.mockResolvedValue({ id: 'store-local-2', externalId: 89 });
+    prisma.storeStaff.findUnique.mockResolvedValue(existingStaff());
+    const item = {
+      ...expert,
+      dealerExternalId: 89,
+      storeName: '新门店',
+      phone: '13900000009',
+    };
+    const svc = new ItemcodeDictSyncService(
+      prisma,
+      makeClient([{ items: [item], hasMore: false }]),
+    );
+    const warnSpy = vi.spyOn((svc as any).logger, 'warn').mockImplementation(() => {});
+
+    const outcome = await svc.syncIncremental('experts');
+
+    expect(outcome.upserts).toBe(1);
+    expect(prisma.storeStaff.findUnique).toHaveBeenCalledWith({
+      where: { externalId: expert.externalId },
+      select: { id: true, storeId: true, storeExternalId: true, storeName: true, isActive: true },
+    });
+    const call = prisma.storeStaff.upsert.mock.calls[0][0];
+    expect(call.update.storeId).toBe('store-local-1');
+    expect(call.update.storeExternalId).toBe(88);
+    expect(call.update.storeName).toBe(expert.storeName);
+    expect(call.update.phone).toBe('13900000009');
+    expect(call.update.name).toBe(expert.name);
+    expect(call.update.status).toBe('1');
+    expect(call.update.isActive).toBe(true);
+    expect(prisma.channelBinding.updateMany).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    const msg = warnSpy.mock.calls[0][0] as string;
+    expect(msg).toContain('在职美容师门店变更被忽略');
+    expect(msg).toContain(`externalId=${expert.externalId}`);
+    expect(msg).toContain('store-local-1');
+    expect(msg).toContain('store-local-2');
+    expect(msg).toContain('staff-local-301');
+  });
+
+  it('先停用再入职换店：放行换店、isActive=true 并清理旧店跨店 ACTIVE 绑定', async () => {
+    const prisma = makePrisma();
+    prisma.store.findUnique
+      .mockResolvedValueOnce({ id: 'store-local-1', externalId: 88 })
+      .mockResolvedValueOnce({ id: 'store-local-2', externalId: 89 });
+    prisma.storeStaff.findUnique
+      .mockResolvedValueOnce(existingStaff())
+      .mockResolvedValueOnce(existingStaff({ isActive: false }));
+    const svc = new ItemcodeDictSyncService(
+      prisma,
+      makeClient([{ items: [{ ...expert, status: '0' }], hasMore: false }]),
+    );
+
+    // 第一步：字典 status=0 → 现有行置 isActive=false
+    await svc.syncIncremental('experts');
+    const deactivateCall = prisma.storeStaff.upsert.mock.calls[0][0];
+    expect(deactivateCall.update.isActive).toBe(false);
+
+    // 第二步：重新同步 status=1 + 新门店 → 再入职放行
+    const rehired = { ...expert, dealerExternalId: 89, storeName: '新门店' };
+    const svc2 = new ItemcodeDictSyncService(
+      prisma,
+      makeClient([{ items: [rehired], hasMore: false }]),
+    );
+    const logSpy = vi.spyOn((svc2 as any).logger, 'log').mockImplementation(() => {});
+    await svc2.syncIncremental('experts');
+
+    const rehireCall = prisma.storeStaff.upsert.mock.calls[1][0];
+    expect(rehireCall.update.storeId).toBe('store-local-2');
+    expect(rehireCall.update.storeExternalId).toBe(89);
+    expect(rehireCall.update.storeName).toBe('新门店');
+    expect(rehireCall.update.isActive).toBe(true);
+    expect(prisma.channelBinding.updateMany).toHaveBeenCalledWith({
+      where: {
+        status: 'ACTIVE',
+        storeStaffId: 'staff-local-301',
+        AND: [{ storeId: { not: null } }, { storeId: { not: 'store-local-2' } }],
+      },
+      data: { storeStaffId: null, staffWecomAddedAt: null },
+    });
+    expect(logSpy.mock.calls.some((c) => String(c[0]).includes('离职后再入职换店放行'))).toBe(true);
+  });
+
+  it('同店在职：门店字段不变，其余字段正常更新并照常清理跨店绑定', async () => {
+    const prisma = makePrisma();
+    prisma.store.findUnique.mockResolvedValue({ id: 'store-local-1', externalId: 88 });
+    prisma.storeStaff.findUnique.mockResolvedValue(existingStaff());
+    const svc = new ItemcodeDictSyncService(
+      prisma,
+      makeClient([{ items: [{ ...expert, phone: '13900000009' }], hasMore: false }]),
+    );
+    const warnSpy = vi.spyOn((svc as any).logger, 'warn').mockImplementation(() => {});
+
+    await svc.syncIncremental('experts');
+
+    const call = prisma.storeStaff.upsert.mock.calls[0][0];
+    expect(call.update.storeId).toBe('store-local-1');
+    expect(call.update.storeExternalId).toBe(88);
+    expect(call.update.storeName).toBe(expert.storeName);
+    expect(call.update.phone).toBe('13900000009');
+    expect(call.update.isActive).toBe(true);
+    expect(warnSpy).not.toHaveBeenCalled();
+    expect(prisma.channelBinding.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('新行新增：正常写入门店映射（findUnique → null）', async () => {
+    const prisma = makePrisma();
+    prisma.store.findUnique.mockResolvedValue({ id: 'store-local-1', externalId: 88 });
+    const svc = new ItemcodeDictSyncService(
+      prisma,
+      makeClient([{ items: [expert], hasMore: false }]),
+    );
+
+    await svc.syncIncremental('experts');
+
+    const call = prisma.storeStaff.upsert.mock.calls[0][0];
+    expect(call.create.storeId).toBe('store-local-1');
+    expect(call.create.storeExternalId).toBe(88);
+    expect(call.create.storeName).toBe(expert.storeName);
+    expect(call.update.storeId).toBe('store-local-1');
+    expect(call.update.isActive).toBe(true);
+    expect(prisma.channelBinding.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('停用（status=0）：现有行正常置 isActive=false', async () => {
+    const prisma = makePrisma();
+    prisma.store.findUnique.mockResolvedValue({ id: 'store-local-1', externalId: 88 });
+    prisma.storeStaff.findUnique.mockResolvedValue(existingStaff());
+    const svc = new ItemcodeDictSyncService(
+      prisma,
+      makeClient([{ items: [{ ...expert, status: '0' }], hasMore: false }]),
+    );
+    const warnSpy = vi.spyOn((svc as any).logger, 'warn').mockImplementation(() => {});
+
+    await svc.syncIncremental('experts');
+
+    const call = prisma.storeStaff.upsert.mock.calls[0][0];
+    expect(call.update.isActive).toBe(false);
+    expect(call.update.status).toBe('0');
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('离职态再入职且门店相同：正常恢复 active', async () => {
+    const prisma = makePrisma();
+    prisma.store.findUnique.mockResolvedValue({ id: 'store-local-1', externalId: 88 });
+    prisma.storeStaff.findUnique.mockResolvedValue(existingStaff({ isActive: false }));
+    const svc = new ItemcodeDictSyncService(
+      prisma,
+      makeClient([{ items: [expert], hasMore: false }]),
+    );
+
+    await svc.syncIncremental('experts');
+
+    const call = prisma.storeStaff.upsert.mock.calls[0][0];
+    expect(call.update.isActive).toBe(true);
+    expect(call.update.storeId).toBe('store-local-1');
+    expect(call.update.storeExternalId).toBe(88);
+    expect(prisma.channelBinding.updateMany).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('itemcode-dict-sync 全量校对', () => {
   it('源端缺失的本地生效行置失效：dealers 失效 Dealer、软删 Store；experts/products 置 isActive=false', async () => {
     const prisma = makePrisma();
