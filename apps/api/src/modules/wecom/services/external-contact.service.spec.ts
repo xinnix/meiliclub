@@ -281,7 +281,7 @@ describe('ExternalContactService 归属销售自动化', () => {
     expect(ctx.acquisitionLink.findUnique).not.toHaveBeenCalled();
     const data = ctx.contact.create.mock.calls[0][0].data;
     expect(data.utmSource).toBe('lc_abc123');
-    expect(data.metadata).toEqual({ liveCodeId: 'lc1' });
+    expect(data.metadata).toMatchObject({ liveCodeId: 'lc1', welcomeScene: 'DEFAULT' });
   });
 
   it('ca_ 获客链接 state（ACTIVE）：写 utmSource=短码 + metadata.acquisitionLinkId/Name + 事件 payload', async () => {
@@ -347,7 +347,7 @@ describe('ExternalContactService 归属销售自动化', () => {
     });
   });
 
-  it('未知 state（非活码/非 ca_）：不查获客链接，保持无归因', async () => {
+  it('未知 state（非活码/非 ca_）：不查获客链接，保持无归因，欢迎语场景归 DIRECT_CARD', async () => {
     ctx.liveCode.findUnique.mockResolvedValue(null);
 
     await ctx.service.handleChangeEvent({ corpId: 'corp_demo' }, addEvent({ State: 'other_x' }));
@@ -355,7 +355,113 @@ describe('ExternalContactService 归属销售自动化', () => {
     expect(ctx.acquisitionLink.findUnique).not.toHaveBeenCalled();
     const data = ctx.contact.create.mock.calls[0][0].data;
     expect(data.utmSource).toBeUndefined();
-    expect(data.metadata).toBeUndefined();
+    expect(data.metadata).toEqual({ welcomeScene: 'DIRECT_CARD' });
+  });
+
+  it('回调 State 为空（线下扫码/搜索添加）→ welcomeScene=DIRECT_CARD 写入 metadata', async () => {
+    await ctx.service.handleChangeEvent({ corpId: 'corp_demo' }, addEvent());
+
+    const data = ctx.contact.create.mock.calls[0][0].data;
+    expect(data.metadata).toEqual({ welcomeScene: 'DIRECT_CARD' });
+  });
+
+  it('emp_ 员工个人码 state → welcomeScene=EMPLOYEE_ONLINE（命中 LiveCode 也写归因）', async () => {
+    ctx.liveCode.findUnique.mockResolvedValue({
+      id: 'lc-emp',
+      name: '小程序顾问-emp1',
+      state: 'emp_emp1',
+      status: 'ACTIVE',
+      autoTags: [],
+    });
+
+    await ctx.service.handleChangeEvent(
+      { corpId: 'corp_demo' },
+      addEvent({ State: 'emp_emp1', WelcomeCode: 'WC1' }),
+    );
+
+    const data = ctx.contact.create.mock.calls[0][0].data;
+    expect(data.metadata).toMatchObject({ liveCodeId: 'lc-emp', welcomeScene: 'EMPLOYEE_ONLINE' });
+    expect(ctx.welcomeMessage.sendWelcome).toHaveBeenCalledWith(
+      expect.objectContaining({ welcomeScene: 'EMPLOYEE_ONLINE' }),
+    );
+  });
+
+  it('ap_ 顾问插件码 state → welcomeScene=EMPLOYEE_ONLINE', async () => {
+    ctx.liveCode.findUnique.mockResolvedValue({
+      id: 'lc-ap',
+      name: '小程序顾问插件-emp1',
+      state: 'ap_abcdef123456',
+      status: 'ACTIVE',
+      autoTags: [],
+    });
+
+    await ctx.service.handleChangeEvent(
+      { corpId: 'corp_demo' },
+      addEvent({ State: 'ap_abcdef123456', WelcomeCode: 'WC1' }),
+    );
+
+    const data = ctx.contact.create.mock.calls[0][0].data;
+    expect(data.metadata).toMatchObject({ welcomeScene: 'EMPLOYEE_ONLINE' });
+    expect(ctx.welcomeMessage.sendWelcome).toHaveBeenCalledWith(
+      expect.objectContaining({ welcomeScene: 'EMPLOYEE_ONLINE' }),
+    );
+  });
+
+  it('已有 Contact 回流：覆盖 metadata.welcomeScene', async () => {
+    ctx.contact.findUnique.mockResolvedValue({
+      id: 'c1',
+      ownerEmployeeId: null,
+      utmSource: null,
+      metadata: { welcomeScene: 'DIRECT_CARD' },
+      tags: null,
+    });
+    ctx.liveCode.findUnique.mockResolvedValue({
+      id: 'lc-ap',
+      name: '小程序顾问插件-emp1',
+      state: 'ap_abcdef123456',
+      status: 'ACTIVE',
+      autoTags: [],
+    });
+
+    await ctx.service.handleChangeEvent(
+      { corpId: 'corp_demo' },
+      addEvent({ State: 'ap_abcdef123456' }),
+    );
+
+    const data = ctx.contact.update.mock.calls[0][0].data;
+    expect(data.metadata).toMatchObject({ welcomeScene: 'EMPLOYEE_ONLINE' });
+  });
+
+  it('ca_ 获客链接命中 → welcomeScene=DEFAULT；空 State 带 WelcomeCode → sendWelcome 收 DIRECT_CARD', async () => {
+    ctx.liveCode.findUnique.mockResolvedValue(null);
+    ctx.acquisitionLink.findUnique.mockResolvedValue({
+      id: 'al1',
+      linkId: 'lnk_1',
+      linkName: '双十二投放',
+      customerChannel: 'ca_ab12cd',
+      status: 'ACTIVE',
+    });
+
+    await ctx.service.handleChangeEvent(
+      { corpId: 'corp_demo' },
+      addEvent({ State: 'ca_ab12cd', WelcomeCode: 'WC1' }),
+    );
+    const caData = ctx.contact.create.mock.calls[0][0].data;
+    expect(caData.metadata).toMatchObject({ welcomeScene: 'DEFAULT' });
+    expect(ctx.welcomeMessage.sendWelcome).toHaveBeenCalledWith(
+      expect.objectContaining({ welcomeScene: 'DEFAULT' }),
+    );
+
+    ctx.contact.create.mockClear();
+    await ctx.service.handleChangeEvent(
+      { corpId: 'corp_demo' },
+      addEvent({ State: '', WelcomeCode: 'WC2' }),
+    );
+    const directData = ctx.contact.create.mock.calls[0][0].data;
+    expect(directData.metadata).toEqual({ welcomeScene: 'DIRECT_CARD' });
+    expect(ctx.welcomeMessage.sendWelcome).toHaveBeenLastCalledWith(
+      expect.objectContaining({ welcomeScene: 'DIRECT_CARD' }),
+    );
   });
 
   it('ca_ state 命中 DELETED 链接：不归因（视为未知）', async () => {
@@ -372,7 +478,7 @@ describe('ExternalContactService 归属销售自动化', () => {
 
     const data = ctx.contact.create.mock.calls[0][0].data;
     expect(data.utmSource).toBeUndefined();
-    expect(data.metadata).toBeUndefined();
+    expect(data.metadata).toEqual({ welcomeScene: 'DIRECT_CARD' });
   });
 
   it('归属与活码归因并存：state + UserID 双归因同时生效', async () => {

@@ -2,13 +2,24 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
   DEFAULT_WELCOME_TEXT,
   WELCOME_MESSAGE_TEXT_KEY,
+  WELCOME_SCENE_TEMPLATES_KEY,
+  parseWelcomeCardConfig,
+  parseWelcomeScene,
+  parseWelcomeSceneTemplates,
   renderWelcomeTemplate,
+  resolveWelcomeTemplate,
+  type WelcomeCardConfig,
   type WelcomeCardKind,
+  type WelcomeScene,
 } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { WecomApiService } from './wecom-api.service';
-import { WelcomeBenefitService, type WelcomeBenefit } from './welcome-benefit.service';
+import {
+  WELCOME_DEFAULT_CARD_KEY,
+  WelcomeBenefitService,
+  type WelcomeBenefit,
+} from './welcome-benefit.service';
 
 /** 欢迎语上下文变量（固定文案模板占位符） */
 interface WelcomeVars {
@@ -59,6 +70,8 @@ export class WelcomeMessageService {
     welcomeCode: string;
     /** 回调 UserID（添加方成员），透传给福利发放做来源审计 */
     ownerWecomUserid?: string;
+    /** 回调 State 识别的欢迎语场景（缺省读 Contact.metadata.welcomeScene，再兜底 DEFAULT） */
+    welcomeScene?: WelcomeScene;
   }): Promise<void> {
     try {
       await this.doSend(params);
@@ -72,11 +85,13 @@ export class WelcomeMessageService {
     externalUserId,
     welcomeCode,
     ownerWecomUserid,
+    welcomeScene,
   }: {
     corpId: string;
     externalUserId: string;
     welcomeCode: string;
     ownerWecomUserid?: string;
+    welcomeScene?: WelcomeScene;
   }): Promise<void> {
     const startedAt = Date.now();
     const deadlineAt = startedAt + WELCOME_TIMING.totalBudgetMs;
@@ -97,6 +112,7 @@ export class WelcomeMessageService {
       return;
     }
     const contactId = contact.id;
+    const scene = parseWelcomeScene(welcomeScene ?? meta.welcomeScene);
     this.inFlight.add(contactId);
     try {
       // attempt 占位：覆盖上一次失败的 welcomeAttemptAt/状态，清掉旧错误与历史遗留的 welcomeSentAt
@@ -105,6 +121,7 @@ export class WelcomeMessageService {
       Object.assign(meta, {
         welcomeAttemptAt: new Date(startedAt).toISOString(),
         welcomeStatus: 'PENDING',
+        welcomeScene: scene,
       });
       await this.prisma.contact.update({
         where: { id: contact.id },
@@ -138,6 +155,7 @@ export class WelcomeMessageService {
           contactId: contact.id,
           meta,
           ownerWecomUserid,
+          scene,
         },
         deadlineAt,
       );
@@ -150,7 +168,12 @@ export class WelcomeMessageService {
         isKnown,
         benefit,
       );
-      const content = this.buildContent(vars, benefit?.kind ?? 'NONE', Boolean(benefit?.card));
+      const content = this.buildContent(
+        vars,
+        benefit?.kind ?? 'NONE',
+        Boolean(benefit?.card),
+        scene,
+      );
 
       const secret = this.settings.get('WX_WORK_SIDEBAR_SECRET') ?? '';
       if (!secret) {
@@ -215,6 +238,7 @@ export class WelcomeMessageService {
       contactId: string;
       meta: Record<string, any>;
       ownerWecomUserid?: string;
+      scene: WelcomeScene;
     },
     deadlineAt: number,
   ): Promise<WelcomeBenefit | null> {
@@ -299,12 +323,30 @@ export class WelcomeMessageService {
     };
   }
 
-  /** 固定文案渲染（SystemSetting 模板 / 默认模板）+ 按卡型追加引导句 */
-  private buildContent(vars: WelcomeVars, cardKind: WelcomeCardKind, hasCard: boolean): string {
-    const template = this.settings.get(WELCOME_MESSAGE_TEXT_KEY)?.trim() || DEFAULT_WELCOME_TEXT;
+  /** 固定文案渲染（场景模板 → 全局模板 → 默认模板）+ 按卡型追加引导句 */
+  private buildContent(
+    vars: WelcomeVars,
+    cardKind: WelcomeCardKind,
+    hasCard: boolean,
+    scene: WelcomeScene,
+  ): string {
+    const template = this.resolveSceneTemplate(scene).text || DEFAULT_WELCOME_TEXT;
     const base = renderWelcomeTemplate(template, vars);
     const appendix = this.cardAppendix(cardKind, vars.benefitProduct, hasCard);
     return appendix ? `${base} ${appendix}` : base;
+  }
+
+  /** 场景模板逐字段回落全局默认（文案；卡由 welcome-benefit 独立解析） */
+  private resolveSceneTemplate(scene: WelcomeScene): {
+    text: string | null;
+    card: WelcomeCardConfig | null;
+  } {
+    const templates = parseWelcomeSceneTemplates(this.settings.get(WELCOME_SCENE_TEMPLATES_KEY));
+    const globalCard = parseWelcomeCardConfig(this.settings.get(WELCOME_DEFAULT_CARD_KEY));
+    return resolveWelcomeTemplate(scene, templates, {
+      text: this.settings.get(WELCOME_MESSAGE_TEXT_KEY) ?? null,
+      card: globalCard,
+    });
   }
 
   /** 固定模板的卡型追加句（NONE 不追加；无卡降级不得出现「点击下方卡片」） */

@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WELCOME_SCENE_TEMPLATES_KEY } from '@meiliclub/shared';
 import {
   WELCOME_DEFAULT_CARD_KEY,
   WELCOME_SKIN_COVER_URL_KEY,
@@ -44,6 +45,11 @@ function buildDeps(overrides: Record<string, any> = {}) {
             ? overrides.product
             : { name: '焕能精华', coverImage: 'images/p.jpg', status: 'ACTIVE' },
         ),
+    },
+    welcomeGiftPack: {
+      findFirst: vi
+        .fn()
+        .mockResolvedValue('welcomeGiftPack' in overrides ? overrides.welcomeGiftPack : null),
     },
     coupon: {
       count: vi.fn().mockResolvedValue(overrides.issuedCount ?? 0),
@@ -699,6 +705,295 @@ describe('WelcomeBenefitService', () => {
       meta: deps.meta,
     });
     expect(result).toBeNull();
+  });
+
+  describe('欢迎语场景模板（卡片解析 + 券幂等按场景隔离）', () => {
+    const SCENE_GIFT_TEMPLATES = JSON.stringify({
+      EMPLOYEE_ONLINE: {
+        text: '线上文案',
+        card: { kind: 'WELCOME_GIFT', welcomeGiftPackId: 'pack-online' },
+      },
+      DIRECT_CARD: {
+        text: '线下文案',
+        card: { kind: 'WELCOME_GIFT', welcomeGiftPackId: 'pack-offline' },
+      },
+    });
+
+    it('线上/线下 WELCOME_GIFT 分别解析到各自 welcomeGiftPackId', async () => {
+      stubFetch();
+      const packRow = (id: string) => ({
+        id,
+        title: `礼包-${id}`,
+        coverImage: 'images/wg.jpg',
+        status: 'ACTIVE',
+        startAt: null,
+        endAt: null,
+      });
+      const deps = buildDeps({
+        meta: {},
+        settings: { [WELCOME_SCENE_TEMPLATES_KEY]: SCENE_GIFT_TEMPLATES },
+      });
+      deps.prisma.welcomeGiftPack.findFirst.mockImplementation(async (args: any) => {
+        const packId = args?.where?.id;
+        return packId ? packRow(packId) : null;
+      });
+      const service = createService(deps);
+      const online = await service.issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta: { welcomeScene: 'EMPLOYEE_ONLINE' },
+        scene: 'EMPLOYEE_ONLINE',
+      });
+      expect(online?.kind).toBe('WELCOME_GIFT');
+      expect(online?.card?.page).toBe(
+        'pages/welcome-gift/index.html?source=welcome&packId=pack-online',
+      );
+      const offline = await service.issueForContact({
+        corpId: 'corp',
+        contactId: 'c2',
+        meta: {},
+        scene: 'DIRECT_CARD',
+      });
+      expect(offline?.kind).toBe('WELCOME_GIFT');
+      expect(offline?.card?.page).toBe(
+        'pages/welcome-gift/index.html?source=welcome&packId=pack-offline',
+      );
+    });
+
+    it('场景未指定 pack 仍走默认逻辑（自动跟随当前启用礼包）', async () => {
+      stubFetch();
+      const deps = buildDeps({
+        meta: {},
+        settings: {
+          [WELCOME_SCENE_TEMPLATES_KEY]: JSON.stringify({
+            EMPLOYEE_ONLINE: { card: { kind: 'WELCOME_GIFT' } },
+          }),
+        },
+        welcomeGiftPack: {
+          id: 'pack-auto',
+          title: '自动礼包',
+          coverImage: 'images/wg.jpg',
+          status: 'ACTIVE',
+          startAt: null,
+          endAt: null,
+        },
+      });
+      const result = await createService(deps).issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta: {},
+        scene: 'EMPLOYEE_ONLINE',
+      });
+      expect(result?.kind).toBe('WELCOME_GIFT');
+      expect(result?.card?.page).toBe('pages/welcome-gift/index.html?source=welcome');
+    });
+
+    it('场景只配文案（card=null）→ 卡回落全局默认', async () => {
+      stubFetch();
+      const deps = buildDeps({
+        meta: {},
+        settings: {
+          [WELCOME_SCENE_TEMPLATES_KEY]: JSON.stringify({
+            DIRECT_CARD: { text: '线下文案', card: null },
+          }),
+          [WELCOME_DEFAULT_CARD_KEY]: GLOBAL_COUPON,
+        },
+      });
+      const result = await createService(deps).issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta: {},
+        scene: 'DIRECT_CARD',
+      });
+      expect(result?.kind).toBe('COUPON');
+      expect(deps.prisma.coupon.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('场景模板 card 优先于全局默认；LiveCode.welcomeCard 仍最高优先', async () => {
+      stubFetch();
+      const sceneTpl = JSON.stringify({
+        EMPLOYEE_ONLINE: { card: { kind: 'PRODUCT', productId: 'p-scene' } },
+      });
+      // 场景卡覆盖全局卡
+      const sceneDeps = buildDeps({
+        meta: { liveCodeId: 'lc1' },
+        liveCode: { state: 'emp_x', welcomeCard: null },
+        settings: {
+          [WELCOME_SCENE_TEMPLATES_KEY]: sceneTpl,
+          [WELCOME_DEFAULT_CARD_KEY]: GLOBAL_COUPON,
+        },
+        product: {
+          name: '场景商品',
+          slug: 'scene-product',
+          coverImage: 'images/p.jpg',
+          status: 'ACTIVE',
+        },
+      });
+      const sceneResult = await createService(sceneDeps).issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta: sceneDeps.meta,
+        scene: 'EMPLOYEE_ONLINE',
+      });
+      expect(sceneResult?.kind).toBe('PRODUCT');
+      expect(sceneResult?.card?.page).toBe('pages/product/detail.html?slug=scene-product');
+      expect(sceneDeps.prisma.coupon.create).not.toHaveBeenCalled();
+
+      // 活码显式覆盖优先于场景卡
+      const overrideDeps = buildDeps({
+        meta: { liveCodeId: 'lc1' },
+        liveCode: {
+          state: 'emp_x',
+          welcomeCard: { kind: 'PRODUCT', productId: 'p-livecode' },
+        },
+        settings: {
+          [WELCOME_SCENE_TEMPLATES_KEY]: sceneTpl,
+          [WELCOME_DEFAULT_CARD_KEY]: GLOBAL_COUPON,
+        },
+        product: {
+          name: '活码商品',
+          slug: 'livecode-product',
+          coverImage: 'images/p.jpg',
+          status: 'ACTIVE',
+        },
+      });
+      const overrideResult = await createService(overrideDeps).issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta: overrideDeps.meta,
+        scene: 'EMPLOYEE_ONLINE',
+      });
+      expect(overrideResult?.card?.page).toBe('pages/product/detail.html?slug=livecode-product');
+    });
+
+    it('DEFAULT / 未配场景模板 → 与现状一致（全局默认）', async () => {
+      stubFetch();
+      const deps = buildDeps({
+        meta: {},
+        settings: {
+          [WELCOME_SCENE_TEMPLATES_KEY]: SCENE_GIFT_TEMPLATES,
+          [WELCOME_DEFAULT_CARD_KEY]: GLOBAL_COUPON,
+        },
+      });
+      const result = await createService(deps).issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta: {},
+        scene: 'DEFAULT',
+      });
+      expect(result?.kind).toBe('COUPON');
+    });
+
+    const couponSceneTemplates = JSON.stringify({
+      EMPLOYEE_ONLINE: { card: { kind: 'COUPON', couponTemplateId: 'tpl1' } },
+      DIRECT_CARD: { card: { kind: 'COUPON', couponTemplateId: 'tpl1' } },
+    });
+
+    it('同场景重复不重发券', async () => {
+      stubFetch();
+      const deps = buildDeps({
+        meta: {},
+        settings: { [WELCOME_SCENE_TEMPLATES_KEY]: couponSceneTemplates },
+      });
+      const service = createService(deps);
+      const meta: Record<string, any> = {};
+      const first = await service.issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta,
+        scene: 'EMPLOYEE_ONLINE',
+      });
+      expect(first?.kind).toBe('COUPON');
+      const second = await service.issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta,
+        scene: 'EMPLOYEE_ONLINE',
+      });
+      expect(second).toBeNull();
+      expect(deps.prisma.coupon.create).toHaveBeenCalledTimes(1);
+      expect(meta.welcomeSceneCoupons.EMPLOYEE_ONLINE.token).toBe('tok123');
+    });
+
+    it('EMPLOYEE_ONLINE 已发券后 DIRECT_CARD 可再发一张（场景隔离）', async () => {
+      stubFetch();
+      let seq = 0;
+      const deps = buildDeps({
+        meta: {},
+        settings: { [WELCOME_SCENE_TEMPLATES_KEY]: couponSceneTemplates },
+        couponCreate: vi.fn().mockImplementation(async () => {
+          seq += 1;
+          return { id: `cpn${seq}`, token: `tok${seq}` };
+        }),
+      });
+      const service = createService(deps);
+      const meta: Record<string, any> = {};
+      const online = await service.issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta,
+        scene: 'EMPLOYEE_ONLINE',
+      });
+      const direct = await service.issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta,
+        scene: 'DIRECT_CARD',
+      });
+      expect(online?.kind).toBe('COUPON');
+      expect(direct?.kind).toBe('COUPON');
+      expect(deps.prisma.coupon.create).toHaveBeenCalledTimes(2);
+      expect(meta.welcomeSceneCoupons.EMPLOYEE_ONLINE.token).toBe('tok1');
+      expect(meta.welcomeSceneCoupons.DIRECT_CARD.token).toBe('tok2');
+      expect(deps.prisma.coupon.create.mock.calls[0][0].data.issuedByMemberUserid).toContain(
+        'welcome_scene:EMPLOYEE_ONLINE:',
+      );
+      expect(deps.prisma.coupon.create.mock.calls[1][0].data.issuedByMemberUserid).toContain(
+        'welcome_scene:DIRECT_CARD:',
+      );
+    });
+
+    it('旧记录不含 scene（顶层 welcomeCouponToken/cardAt）→ 兼容视为已发，老客不重发', async () => {
+      stubFetch();
+      const deps = buildDeps({
+        meta: {
+          welcomeCouponToken: 'old-tok',
+          welcomeCouponId: 'old-cpn',
+          welcomeBenefitStatus: 'ISSUED',
+          welcomeBenefitCardAt: '2026-01-01T00:00:00.000Z',
+        },
+        settings: { [WELCOME_SCENE_TEMPLATES_KEY]: couponSceneTemplates },
+      });
+      const result = await createService(deps).issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta: deps.meta,
+        scene: 'EMPLOYEE_ONLINE',
+      });
+      expect(result).toBeNull();
+      expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
+    });
+
+    it('新场景 DB 兜底查询按本场景前缀匹配（且不匹配其他场景券）', async () => {
+      const deps = buildDeps({
+        meta: {},
+        settings: { [WELCOME_SCENE_TEMPLATES_KEY]: couponSceneTemplates },
+        couponFindFirst: { id: 'existing-scene-cpn' },
+      });
+      const result = await createService(deps).issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta: deps.meta,
+        scene: 'EMPLOYEE_ONLINE',
+      });
+      expect(result).toBeNull();
+      const where = deps.prisma.coupon.findFirst.mock.calls[0][0].where;
+      expect(where.contactId).toBe('c1');
+      const serialized = JSON.stringify(where.OR);
+      expect(serialized).toContain('welcome_scene:EMPLOYEE_ONLINE:');
+      expect(serialized).not.toContain('welcome_scene:DIRECT_CARD:');
+      expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
+    });
   });
 
   describe('欢迎券幂等（同一 Contact 终身只发一张）', () => {

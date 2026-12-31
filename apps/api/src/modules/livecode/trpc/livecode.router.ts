@@ -3,6 +3,7 @@ import {
   CreateLiveCodeSchema,
   LiveCodeStatusSchema,
   SaveWelcomeMessageSchema,
+  SaveWelcomeSceneTemplatesSchema,
   UpdateLiveCodeSchema,
   WelcomeCardConfigSchema,
 } from '@meiliclub/shared';
@@ -114,6 +115,19 @@ export const liveCodeRouter = router({
     .input(SaveWelcomeMessageSchema)
     .mutation(async ({ input }) => {
       await getLiveCodeService().saveWelcomeMessage({ text: input.text ?? null });
+      return { success: true as const };
+    }),
+
+  // ─── 场景欢迎语模板（SystemSetting WELCOME_SCENE_TEMPLATES：线上员工个人码 / 线下员工企微名片）───
+
+  getWelcomeSceneTemplates: permissionProcedure('livecode', 'read').query(() =>
+    getLiveCodeService().getWelcomeSceneTemplates(),
+  ),
+
+  saveWelcomeSceneTemplates: permissionProcedure('livecode', 'update')
+    .input(SaveWelcomeSceneTemplatesSchema)
+    .mutation(async ({ input }) => {
+      await getLiveCodeService().saveWelcomeSceneTemplates({ templates: input.templates });
       return { success: true as const };
     }),
 

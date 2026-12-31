@@ -2304,6 +2304,130 @@ export const SaveWelcomeMessageSchema = z.object({
     .nullable(),
 });
 
+// ============================================
+// 加好友欢迎语场景模板（线上员工个人码 / 线下员工企微名片）
+// SystemSetting key WELCOME_SCENE_TEMPLATES：
+//   { EMPLOYEE_ONLINE: { text, card }, DIRECT_CARD: { text, card } }
+// 逐字段回落：场景模板 → 全局默认（WELCOME_MESSAGE_TEXT / WELCOME_DEFAULT_CARD）
+// ============================================
+
+/** SystemSetting key：场景欢迎语模板（group=channel，由「加好友欢迎语」页读写） */
+export const WELCOME_SCENE_TEMPLATES_KEY = 'WELCOME_SCENE_TEMPLATES';
+
+/** 欢迎语场景：EMPLOYEE_ONLINE=线上员工个人码(emp_/ap_)；DIRECT_CARD=线下员工企微名片直加；DEFAULT=其余（全局默认） */
+export const WelcomeSceneSchema = z.enum(['EMPLOYEE_ONLINE', 'DIRECT_CARD', 'DEFAULT']);
+export type WelcomeScene = z.infer<typeof WelcomeSceneSchema>;
+
+/** 可配置模板的场景（DEFAULT 无独立模板，走全局默认） */
+export const WELCOME_TEMPLATE_SCENES = ['EMPLOYEE_ONLINE', 'DIRECT_CARD'] as const;
+export type WelcomeTemplateScene = (typeof WELCOME_TEMPLATE_SCENES)[number];
+
+/** 场景展示元数据（管理端场景欢迎语区共用） */
+export const WELCOME_SCENE_META: Record<
+  WelcomeTemplateScene,
+  { label: string; description: string }
+> = {
+  EMPLOYEE_ONLINE: {
+    label: '线上 · 员工个人码',
+    description: '客户扫员工个人码/顾问插件码加好友，回调 State 为 emp_/ap_，员工归属自动绑定',
+  },
+  DIRECT_CARD: {
+    label: '线下 · 员工企微名片',
+    description: '客户线下扫员工企微名片或搜索添加，无 State（或 State 未命中活码）',
+  },
+};
+
+/** 单场景模板：text 空=跟随全局默认文案；card null=跟随全局默认欢迎礼 */
+export const WelcomeSceneTemplateSchema = z.object({
+  text: z
+    .string()
+    .max(WELCOME_MESSAGE_MAX_LENGTH, `欢迎语文案 ≤${WELCOME_MESSAGE_MAX_LENGTH} 字符`)
+    .nullable()
+    .optional(),
+  card: WelcomeCardConfigSchema.nullable().optional(),
+});
+export type WelcomeSceneTemplate = z.infer<typeof WelcomeSceneTemplateSchema>;
+
+export const WelcomeSceneTemplatesSchema = z.object({
+  EMPLOYEE_ONLINE: WelcomeSceneTemplateSchema.optional(),
+  DIRECT_CARD: WelcomeSceneTemplateSchema.optional(),
+});
+export type WelcomeSceneTemplates = z.infer<typeof WelcomeSceneTemplatesSchema>;
+
+export const SaveWelcomeSceneTemplatesSchema = z.object({
+  templates: WelcomeSceneTemplatesSchema,
+});
+
+/** 宽松解析场景模板（SystemSetting JSON 串 / 对象）→ 仅保留有效场景；坏值/空值一律忽略 */
+export function parseWelcomeSceneTemplates(raw: unknown): WelcomeSceneTemplates {
+  if (raw == null || raw === '') return {};
+  let value = raw;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return {};
+    }
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const source = value as Record<string, unknown>;
+  const out: WelcomeSceneTemplates = {};
+  for (const scene of WELCOME_TEMPLATE_SCENES) {
+    const entry = source[scene];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const rawText = (entry as { text?: unknown }).text;
+    const text = typeof rawText === 'string' ? rawText.trim() : '';
+    const card = parseWelcomeCardConfig((entry as { card?: unknown }).card);
+    if (!text && !card) continue;
+    out[scene] = { text: text || null, card };
+  }
+  return out;
+}
+
+/** 宽松解析已存场景标识（未知/缺失 → DEFAULT） */
+export function parseWelcomeScene(raw: unknown): WelcomeScene {
+  const result = WelcomeSceneSchema.safeParse(raw);
+  return result.success ? result.data : 'DEFAULT';
+}
+
+/**
+ * 场景识别（按回调 State + 归因命中结果）：
+ * - emp_ / ap_（员工个人码 / 顾问插件码）→ EMPLOYEE_ONLINE（前缀即意图归因，码即使停用未命中仍按此场景）
+ * - State 为空 → DIRECT_CARD
+ * - State 非空：命中 LiveCode / 命中 ca_ 获客链接 → DEFAULT；未命中 → DIRECT_CARD
+ */
+export function resolveWelcomeScene(
+  state: string | null | undefined,
+  matchedLiveCode: boolean | null | undefined = false,
+  matchedAcquisitionLink: boolean | null | undefined = false,
+): WelcomeScene {
+  const s = (state ?? '').trim();
+  if (s.startsWith('emp_') || s.startsWith('ap_')) return 'EMPLOYEE_ONLINE';
+  if (!s) return 'DIRECT_CARD';
+  if (matchedLiveCode || matchedAcquisitionLink) return 'DEFAULT';
+  return 'DIRECT_CARD';
+}
+
+/**
+ * 欢迎语模板逐字段回落解析：
+ * 场景模板 text / card 各自优先，缺失/null 则回落全局默认；DEFAULT 直接走全局默认。
+ */
+export function resolveWelcomeTemplate(
+  scene: WelcomeScene,
+  templates: WelcomeSceneTemplates | null | undefined,
+  global: { text?: string | null; card?: WelcomeCardConfig | null },
+): { text: string | null; card: WelcomeCardConfig | null } {
+  const globalText = global.text?.trim() || null;
+  const globalCard = global.card ?? null;
+  if (scene === 'DEFAULT') return { text: globalText, card: globalCard };
+  const tpl = templates?.[scene];
+  if (!tpl) return { text: globalText, card: globalCard };
+  return {
+    text: tpl.text?.trim() || globalText,
+    card: tpl.card ?? globalCard,
+  };
+}
+
 /** 自动标签归一：兼容 string[]（Select mode="tags" 原始值）与 [{name, tagId?}] 两种入参 */
 const AutoTagsSchema = z.preprocess(
   (v) =>

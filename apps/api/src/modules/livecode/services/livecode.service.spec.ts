@@ -246,3 +246,105 @@ describe('LiveCodeService.attachAddCounts', () => {
     expect(out[1].addedCount).toBe(0);
   });
 });
+
+describe('LiveCodeService 场景欢迎语模板（WELCOME_SCENE_TEMPLATES）', () => {
+  function createSceneService(settingsMap: Record<string, string> = {}) {
+    const prisma: any = {
+      systemSetting: {
+        upsert: vi.fn(async () => ({})),
+        deleteMany: vi.fn(async () => ({ count: 0 })),
+      },
+      product: { findUnique: vi.fn(async () => null) },
+      welcomeGiftPack: { findUnique: vi.fn(async () => null) },
+      couponTemplate: { findUnique: vi.fn(async () => null) },
+    };
+    const settings: any = {
+      get: vi.fn((key: string) => settingsMap[key]),
+      reload: vi.fn(async () => undefined),
+    };
+    const wecomApi: any = {};
+    return {
+      service: new LiveCodeService(prisma, settings, wecomApi),
+      prisma,
+      settings,
+    };
+  }
+
+  it('读取已存模板并解析', async () => {
+    const { service } = createSceneService({
+      WELCOME_SCENE_TEMPLATES: JSON.stringify({
+        EMPLOYEE_ONLINE: { text: '线上欢迎', card: null },
+        DIRECT_CARD: { text: '', card: { kind: 'SKIN' } },
+      }),
+    });
+    const res = await service.getWelcomeSceneTemplates();
+    expect(res.templates).toEqual({
+      EMPLOYEE_ONLINE: { text: '线上欢迎', card: null },
+      DIRECT_CARD: { text: null, card: { kind: 'SKIN' } },
+    });
+  });
+
+  it('未配置 → 空对象', async () => {
+    const { service } = createSceneService({});
+    expect(await service.getWelcomeSceneTemplates()).toEqual({ templates: {} });
+  });
+
+  it('保存：规范化 text/card 并 upsert group=channel + reload', async () => {
+    const { service, prisma, settings } = createSceneService();
+    await service.saveWelcomeSceneTemplates({
+      templates: {
+        EMPLOYEE_ONLINE: { text: ' 线上文案 ', card: { kind: 'SKIN' } },
+        DIRECT_CARD: { text: '   ', card: null },
+      },
+    });
+    expect(prisma.systemSetting.upsert).toHaveBeenCalledWith({
+      where: { key: 'WELCOME_SCENE_TEMPLATES' },
+      update: {
+        value: JSON.stringify({
+          EMPLOYEE_ONLINE: { text: '线上文案', card: { kind: 'SKIN' } },
+        }),
+        group: 'channel',
+      },
+      create: {
+        key: 'WELCOME_SCENE_TEMPLATES',
+        value: JSON.stringify({
+          EMPLOYEE_ONLINE: { text: '线上文案', card: { kind: 'SKIN' } },
+        }),
+        isSecret: false,
+        group: 'channel',
+      },
+    });
+    expect(settings.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('全部留空 → 删除 setting（跟随全局默认）', async () => {
+    const { service, prisma, settings } = createSceneService();
+    await service.saveWelcomeSceneTemplates({
+      templates: {
+        EMPLOYEE_ONLINE: { text: '', card: null },
+        DIRECT_CARD: { text: null, card: null },
+      },
+    });
+    expect(prisma.systemSetting.upsert).not.toHaveBeenCalled();
+    expect(prisma.systemSetting.deleteMany).toHaveBeenCalledWith({
+      where: { key: 'WELCOME_SCENE_TEMPLATES' },
+    });
+    expect(settings.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('保存时校验卡型资源：PRODUCT 商品不存在 / WELCOME_GIFT 礼包不存在则抛错', async () => {
+    const { service } = createSceneService();
+    await expect(
+      service.saveWelcomeSceneTemplates({
+        templates: { EMPLOYEE_ONLINE: { card: { kind: 'PRODUCT', productId: 'p404' } } },
+      }),
+    ).rejects.toThrow('欢迎商品卡绑定的商品不存在');
+    await expect(
+      service.saveWelcomeSceneTemplates({
+        templates: {
+          DIRECT_CARD: { card: { kind: 'WELCOME_GIFT', welcomeGiftPackId: 'pack404' } },
+        },
+      }),
+    ).rejects.toThrow('绑定的新人礼活动不存在');
+  });
+});

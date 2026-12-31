@@ -20,6 +20,11 @@ import {
   UpdateLiveCodeSchema,
   WelcomeCardConfigSchema,
   parseWelcomeCardConfig,
+  resolveWelcomeScene,
+  resolveWelcomeTemplate,
+  parseWelcomeSceneTemplates,
+  parseWelcomeScene,
+  SaveWelcomeSceneTemplatesSchema,
   SalesLlmResponseSchema,
   CopilotIntentAnalysisSchema,
   CopilotUserTagsSchema,
@@ -248,6 +253,101 @@ describe('LiveCode Schemas', () => {
       const result = UpdateLiveCodeSchema.parse({ name: '新名称', autoTags: ['VIP'] });
       expect(result).toEqual({ name: '新名称', autoTags: [{ name: 'VIP' }] });
     });
+  });
+});
+
+describe('欢迎语场景模板（resolveWelcomeScene / resolveWelcomeTemplate）', () => {
+  it('resolveWelcomeScene：emp_ / ap_ → EMPLOYEE_ONLINE（前缀优先，含未命中）', () => {
+    expect(resolveWelcomeScene('emp_zhangsan')).toBe('EMPLOYEE_ONLINE');
+    expect(resolveWelcomeScene('ap_abc123', false, false)).toBe('EMPLOYEE_ONLINE');
+    expect(resolveWelcomeScene('emp_x', true)).toBe('EMPLOYEE_ONLINE');
+  });
+
+  it('resolveWelcomeScene：空 State → DIRECT_CARD；非空未命中 → DIRECT_CARD', () => {
+    expect(resolveWelcomeScene('')).toBe('DIRECT_CARD');
+    expect(resolveWelcomeScene(undefined)).toBe('DIRECT_CARD');
+    expect(resolveWelcomeScene(null)).toBe('DIRECT_CARD');
+    expect(resolveWelcomeScene('other_x')).toBe('DIRECT_CARD');
+    expect(resolveWelcomeScene('lc_abc', false, false)).toBe('DIRECT_CARD');
+  });
+
+  it('resolveWelcomeScene：命中 LiveCode（lc_/kf_）或获客链接（ca_）→ DEFAULT', () => {
+    expect(resolveWelcomeScene('lc_abc', true)).toBe('DEFAULT');
+    expect(resolveWelcomeScene('kf_x', true)).toBe('DEFAULT');
+    expect(resolveWelcomeScene('ca_ab12cd', false, true)).toBe('DEFAULT');
+    // ca_ 未命中获客链接 → 视为未命中
+    expect(resolveWelcomeScene('ca_dead01', false, false)).toBe('DIRECT_CARD');
+  });
+
+  it('parseWelcomeSceneTemplates：解析 JSON 串/对象并忽略空值与坏值', () => {
+    expect(
+      parseWelcomeSceneTemplates(
+        JSON.stringify({
+          EMPLOYEE_ONLINE: { text: ' 线上文案 ', card: null },
+          DIRECT_CARD: { text: '', card: { kind: 'WELCOME_GIFT', welcomeGiftPackId: 'p1' } },
+          DEFAULT: { text: '忽略' },
+        }),
+      ),
+    ).toEqual({
+      EMPLOYEE_ONLINE: { text: '线上文案', card: null },
+      DIRECT_CARD: { text: null, card: { kind: 'WELCOME_GIFT', welcomeGiftPackId: 'p1' } },
+    });
+    expect(parseWelcomeSceneTemplates(null)).toEqual({});
+    expect(parseWelcomeSceneTemplates('not-json')).toEqual({});
+    expect(parseWelcomeSceneTemplates('{"DIRECT_CARD":{"text":"  ","card":null}}')).toEqual({});
+    expect(parseWelcomeSceneTemplates({ EMPLOYEE_ONLINE: { card: { kind: 'BAD' } } })).toEqual({});
+  });
+
+  it('SaveWelcomeSceneTemplatesSchema 校验文案长度与卡型', () => {
+    expect(
+      SaveWelcomeSceneTemplatesSchema.safeParse({
+        templates: { EMPLOYEE_ONLINE: { text: 'hi', card: null } },
+      }).success,
+    ).toBe(true);
+    expect(
+      SaveWelcomeSceneTemplatesSchema.safeParse({
+        templates: { DIRECT_CARD: { card: { kind: 'COUPON' } } },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('resolveWelcomeTemplate：场景文案/卡各自优先，逐字段回落全局默认', () => {
+    const globalCard = { kind: 'SKIN' as const };
+    const sceneCard = { kind: 'SKIN' as const, title: '线上测肤' };
+    const templates = {
+      EMPLOYEE_ONLINE: { text: '线上文案', card: sceneCard },
+      DIRECT_CARD: { text: '线下文案' },
+    };
+    expect(
+      resolveWelcomeTemplate('EMPLOYEE_ONLINE', templates, { text: '全局', card: globalCard }),
+    ).toEqual({ text: '线上文案', card: sceneCard });
+    // 只配文案 → 卡回落全局
+    expect(
+      resolveWelcomeTemplate('DIRECT_CARD', templates, { text: '全局', card: globalCard }),
+    ).toEqual({ text: '线下文案', card: globalCard });
+    // 只配卡 → 文案回落全局
+    expect(
+      resolveWelcomeTemplate(
+        'EMPLOYEE_ONLINE',
+        { EMPLOYEE_ONLINE: { card: sceneCard } },
+        { text: '全局', card: null },
+      ),
+    ).toEqual({ text: '全局', card: sceneCard });
+    // 场景未配 → 全回落
+    expect(resolveWelcomeTemplate('DIRECT_CARD', {}, { text: '全局', card: globalCard })).toEqual({
+      text: '全局',
+      card: globalCard,
+    });
+    // DEFAULT → 忽略场景模板
+    expect(
+      resolveWelcomeTemplate('DEFAULT', templates, { text: '全局', card: globalCard }),
+    ).toEqual({ text: '全局', card: globalCard });
+  });
+
+  it('parseWelcomeScene：未知值回落 DEFAULT', () => {
+    expect(parseWelcomeScene('EMPLOYEE_ONLINE')).toBe('EMPLOYEE_ONLINE');
+    expect(parseWelcomeScene('UNKNOWN')).toBe('DEFAULT');
+    expect(parseWelcomeScene(undefined)).toBe('DEFAULT');
   });
 });
 
