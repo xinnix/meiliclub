@@ -94,8 +94,8 @@ describe('PersonMasterSyncService 未配置/未上线安全跳过', () => {
     });
     const outcome = await new PersonMasterSyncService(prisma, client).reconcileFromApi();
     expect(client.personMapPage).toHaveBeenCalledTimes(2);
-    expect(client.personMapPage).toHaveBeenNthCalledWith(1, { pageSize: 200 });
-    expect(client.personMapPage).toHaveBeenNthCalledWith(2, { cursor: 'c1', pageSize: 200 });
+    expect(client.personMapPage).toHaveBeenNthCalledWith(1, { limit: 200 });
+    expect(client.personMapPage).toHaveBeenNthCalledWith(2, { cursor: 'c1', limit: 200 });
     expect(outcome.pages).toBe(2);
   });
 });

@@ -1197,7 +1197,7 @@ export const EXAMPLE_STAFF_TICKET_PAYLOAD: StaffTicketPayload = {
 // 人员主档增量对账（组织人员主数据收口 P0）
 //
 // 口径：Mono 是组织/人员唯一真理源，personExtId 是跨系统主键，wecomUserid 只作身份属性。
-// 方向：meiliclub → luolifen-mono，签名通道 POST；分页拉取 person_map 增量，
+// 方向：meiliclub → luolifen-mono，签名通道 GET + query；分页拉取 person_map 增量，
 // 本地只补空（person_ext_id / wecom_userid），不覆盖本地字段，冲突进人工清单不猜。
 // 接口未上线/未配置时客户端调用方安全跳过并记日志。两仓同步维护。
 // ============================================
@@ -1205,19 +1205,24 @@ export const EXAMPLE_STAFF_TICKET_PAYLOAD: StaffTicketPayload = {
 export const PERSON_MAP_ENDPOINT = '/open/mall/query/person_map';
 
 export const PersonMapQuerySchema = z.object({
-  /** 上一页的 nextCursor（首页省略） */
+  /** 增量起点（可选；ISO 或 'YYYY-MM-DD HH:mm:ss'，取上次成功同步的 serverTime） */
+  since: z.string().max(64).optional(),
+  /** 上一页的 nextCursor（不透明游标，首页省略） */
   cursor: z.string().max(256).optional(),
-  /** 每页条数上限 500 */
-  pageSize: z.number().int().min(1).max(500).optional(),
+  /** 每页条数（1–500，默认 200） */
+  limit: z.number().int().min(1).max(500).optional(),
 });
 export type PersonMapQuery = z.infer<typeof PersonMapQuerySchema>;
 
 export const PersonMapItemSchema = z.object({
   /** 人员主档 base_person.id（跨系统主键 personExtId） */
   personId: z.number().int().positive(),
+  /** 姓名（mono 恒为 string；兼容旧数据 null） */
   personName: z.string().nullable(),
   phone: z.string().nullable(),
   wecomUserid: z.string().nullable(),
+  /** 企微 userid 列表（可选；一行人员可能绑定多个企微身份） */
+  wecomUserids: z.array(z.string()).optional(),
   /** 关联的一物一码美容师 user_expert.id */
   expertIds: z.array(z.number().int()),
   /** 关联的美导 user_guide.id（本期仅解析保留） */
@@ -1226,7 +1231,7 @@ export const PersonMapItemSchema = z.object({
   staffIds: z.array(z.number().int()),
   /** 关联的 base_user.id（本期仅解析保留） */
   baseUserIds: z.array(z.number().int()),
-  /** 人员状态（mono 侧枚举透传，字符串/数字均容忍） */
+  /** 人员状态（mono 实际为数字：1 在职 / 0 离职 / 2 已合并；兼容字符串透传） */
   status: z.union([z.string(), z.number()]).nullable(),
   /** 已合并到的人员主档 id（非空 = 该行已合并，不再作为写入来源） */
   mergedIntoId: z.number().int().positive().nullable(),
@@ -1236,28 +1241,35 @@ export const PersonMapItemSchema = z.object({
 export type PersonMapItem = z.infer<typeof PersonMapItemSchema>;
 
 export const PersonMapPageSchema = z.object({
+  /** 契约版本（mono 实际返回 1；可选向后兼容） */
+  version: z.number().optional(),
   items: z.array(PersonMapItemSchema),
   nextCursor: z.string().nullable(),
   hasMore: z.boolean(),
+  /** 服务端时间（可作下次增量 since 起点；可选向后兼容） */
+  serverTime: z.string().optional(),
 });
 export type PersonMapPage = z.infer<typeof PersonMapPageSchema>;
 
 export const EXAMPLE_PERSON_MAP_PAGE: PersonMapPage = {
+  version: 1,
   items: [
     {
       personId: 9001,
       personName: '王小丽',
       phone: '13800000001',
       wecomUserid: 'wangxl',
+      wecomUserids: ['wangxl'],
       expertIds: [301],
       guideIds: [],
       staffIds: [12],
       baseUserIds: [34],
-      status: '1',
+      status: 1,
       mergedIntoId: null,
       updatedAt: '2026-12-31 10:00:00',
     },
   ],
   nextCursor: null,
   hasMore: false,
+  serverTime: '2026-12-31 10:00:00',
 };

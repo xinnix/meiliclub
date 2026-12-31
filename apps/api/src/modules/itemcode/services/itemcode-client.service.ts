@@ -345,16 +345,16 @@ export class ItemcodeClientService {
   }
 
   // ============================================
-  // 人员主档增量对账（组织人员主数据收口 P0；POST，只读幂等）
+  // 人员主档增量对账（组织人员主数据收口 P0；GET + query，只读幂等）
   // ============================================
 
-  /** 拉取一页 person_map 增量（接口未上线时由调用方按 404 安全跳过） */
+  /** 拉取一页 person_map 增量（GET，query: since/cursor/limit；接口未上线时由调用方按 404 安全跳过） */
   async personMapPage(query: PersonMapQuery = {}): Promise<PersonMapPage> {
     return this.request({
-      method: 'POST',
+      method: 'GET',
       path: PERSON_MAP_ENDPOINT,
       schema: PersonMapPageSchema,
-      body: PersonMapQuerySchema.parse(query),
+      query: PersonMapQuerySchema.parse(query),
       idempotent: true,
     });
   }

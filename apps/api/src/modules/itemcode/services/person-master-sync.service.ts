@@ -61,7 +61,7 @@ const MAX_PERSON_MAP_PAGES = 200;
 
 /**
  * 人员主档增量对账（组织人员主数据收口 P0；person-master-backfill 人工脚本的能力产品化）：
- * 读取 mono 的 POST /open/mall/query/person_map 分页增量，按「只补空、不覆盖、冲突进人工清单」幂等写入
+ * 读取 mono 的 GET /open/mall/query/person_map 分页增量，按「只补空、不覆盖、冲突进人工清单」幂等写入
  * 本地三张人员表的 person_ext_id（channel_store_staff / staff_accounts / employees），
  * 并在美容师行补空 wecom_userid。口径与脚本一致（复用其纯逻辑）：
  *   - channel_store_staff.external_id → expertIds
@@ -108,7 +108,7 @@ export class PersonMasterSyncService {
         for (let page = 0; page < MAX_PERSON_MAP_PAGES; page++) {
           const res = await this.client.personMapPage({
             ...(cursor ? { cursor } : {}),
-            pageSize: PERSON_MAP_PAGE_SIZE,
+            limit: PERSON_MAP_PAGE_SIZE,
           });
           pages++;
           items.push(...res.items);

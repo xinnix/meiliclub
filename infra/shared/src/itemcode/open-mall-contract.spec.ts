@@ -585,10 +585,51 @@ describe('组织人员主数据收口 P0 契约可选字段（向后兼容）', 
   it('person_map 分页契约：端点路径 + 示例恒过 schema', () => {
     expect(PERSON_MAP_ENDPOINT).toBe('/open/mall/query/person_map');
     expect(PersonMapPageSchema.parse(EXAMPLE_PERSON_MAP_PAGE)).toEqual(EXAMPLE_PERSON_MAP_PAGE);
-    expect(PersonMapQuerySchema.parse({ cursor: 'c1', pageSize: 100 })).toEqual({
-      cursor: 'c1',
-      pageSize: 100,
-    });
+    expect(
+      PersonMapQuerySchema.parse({ since: '2026-12-31 10:00:00', cursor: 'c1', limit: 100 }),
+    ).toEqual({ since: '2026-12-31 10:00:00', cursor: 'c1', limit: 100 });
+    // limit 边界：1..500，越界/非整数拒绝
+    expect(PersonMapQuerySchema.safeParse({ limit: 1 }).success).toBe(true);
+    expect(PersonMapQuerySchema.safeParse({ limit: 500 }).success).toBe(true);
+    expect(PersonMapQuerySchema.safeParse({ limit: 0 }).success).toBe(false);
+    expect(PersonMapQuerySchema.safeParse({ limit: 501 }).success).toBe(false);
+    expect(PersonMapQuerySchema.safeParse({ limit: 1.5 }).success).toBe(false);
     expect(PersonMapItemSchema.safeParse({ personId: 0 }).success).toBe(false);
+  });
+
+  it('person_map 响应兼容 mono 实际形态：version/serverTime + 数字 status + 可选 wecomUserids', () => {
+    const parsed = PersonMapPageSchema.parse({
+      version: 1,
+      items: [
+        {
+          personId: 9001,
+          personName: '王小丽',
+          phone: null,
+          wecomUserid: 'wangxl',
+          wecomUserids: ['wangxl', 'wangxl2'],
+          expertIds: [301],
+          guideIds: [],
+          staffIds: [12],
+          baseUserIds: [],
+          status: 2,
+          mergedIntoId: 9100,
+          updatedAt: '2026-12-31T10:00:00+08:00',
+        },
+      ],
+      nextCursor: 'opaque-cursor',
+      hasMore: true,
+      serverTime: '2026-12-31T10:00:01+08:00',
+    });
+    expect(parsed.version).toBe(1);
+    expect(parsed.serverTime).toBe('2026-12-31T10:00:01+08:00');
+    expect(parsed.items[0].wecomUserids).toEqual(['wangxl', 'wangxl2']);
+    // 旧形态（无 version/serverTime/wecomUserids）仍通过
+    expect(
+      PersonMapPageSchema.parse({
+        items: [{ ...EXAMPLE_PERSON_MAP_PAGE.items[0], wecomUserids: undefined }],
+        nextCursor: null,
+        hasMore: false,
+      }).version,
+    ).toBeUndefined();
   });
 });
