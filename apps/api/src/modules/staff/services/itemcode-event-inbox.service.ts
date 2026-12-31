@@ -33,9 +33,16 @@ export type InboxResult =
 export class ItemcodeEventInboxService {
   private readonly logger = new Logger(ItemcodeEventInboxService.name);
 
-  /** staff.deactivated 直处理载荷（契约键表 CUSTOMER_EVENT_PAYLOAD_CONTRACT；staffExtId 必填） */
+  /**
+   * staff.deactivated 直处理载荷（契约键表 CUSTOMER_EVENT_PAYLOAD_CONTRACT；staffExtId 必填）。
+   * 2026-12-31 扩展可选键：personExtId / expertExtIds（→ StoreStaff.externalId）/ wecomUserids
+   * （→ Employee.wecomUserid）；旧载荷无这些键时行为与之前一致。
+   */
   private readonly staffDeactivatedSchema = z.object({
     staffExtId: z.number().int().positive(),
+    personExtId: z.number().int().positive().optional(),
+    expertExtIds: z.array(z.number().int().positive()).optional(),
+    wecomUserids: z.array(z.string().min(1)).optional(),
   });
 
   constructor(
@@ -143,7 +150,10 @@ export class ItemcodeEventInboxService {
     }
 
     // M3-R staff.deactivated 直处理（不走规则表）：按 staffExtId 标停用 +
-    // 清 60 秒影子缓存（即时失效）+ exchange 侧停用拒绝（StaffSessionService）。
+    // 清 60 秒影子缓存（即时失效）+ exchange 侧停用拒绝（StaffSessionService）；
+    // 载荷带扩展键时同步停用关联 StoreStaff / Employee（只停用身份，
+    // 不迁移 ChannelBinding/Contact/AdvisorAssignment/CopilotTask/分账/积分，
+    // 迁移仍由管理端离职交接人工执行）。
     // 载荷解析失败进死信并写明原因（终态 4xx，中台不重试）。
     if (event.type === OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED) {
       const parsedDeactivation = this.staffDeactivatedSchema.safeParse(parsedPayload.data);
@@ -154,8 +164,18 @@ export class ItemcodeEventInboxService {
           rowId,
         );
       }
+      const deactivation = parsedDeactivation.data;
+      let storeStaffDeactivated = 0;
+      let employeeDeactivated = 0;
       try {
-        await this.session.deactivateByStaffExtId(parsedDeactivation.data.staffExtId);
+        await this.session.deactivateByStaffExtId(deactivation.staffExtId);
+        const related = await this.deactivateRelatedIdentities({
+          personExtId: deactivation.personExtId,
+          expertExtIds: deactivation.expertExtIds,
+          wecomUserids: deactivation.wecomUserids,
+        });
+        storeStaffDeactivated = related.storeStaffCount;
+        employeeDeactivated = related.employeeCount;
       } catch (err) {
         const message = (err as Error).message;
         await this.prisma.itemcodeEvent.update({
@@ -169,7 +189,7 @@ export class ItemcodeEventInboxService {
         data: { status: 'PROCESSED', processedAt: new Date() },
       });
       this.logger.log(
-        `itemcode 事件处理完成: eventId=${event.eventId} type=${event.type} → DEACTIVATED`,
+        `itemcode 事件处理完成: eventId=${event.eventId} type=${event.type} → DEACTIVATED storeStaff=${storeStaffDeactivated} employee=${employeeDeactivated}`,
       );
       return { status: 'processed', outcome: 'DEACTIVATED' };
     }
@@ -239,6 +259,56 @@ export class ItemcodeEventInboxService {
       this.logger.error(`itemcode 事件处理失败 eventId=${event.eventId}: ${message}`);
       throw err; // 500 → 中台退避重发（幂等）
     }
+  }
+
+  /**
+   * 停用事件扩展键：同步停用关联 StoreStaff / Employee（updateMany 幂等，只更新仍 active 的行）。
+   * 只改 isActive，不触碰 ChannelBinding / Contact.owner / AdvisorAssignment / CopilotTask / 分账 / 积分。
+   */
+  private async deactivateRelatedIdentities(input: {
+    personExtId?: number;
+    expertExtIds?: number[];
+    wecomUserids?: string[];
+  }): Promise<{ storeStaffCount: number; employeeCount: number }> {
+    let storeStaffCount = 0;
+    let employeeCount = 0;
+
+    const storeStaffOr: Prisma.StoreStaffWhereInput[] = [];
+    if (input.expertExtIds?.length) {
+      storeStaffOr.push({ externalId: { in: input.expertExtIds } });
+    }
+    if (input.personExtId != null) {
+      storeStaffOr.push({ personExtId: input.personExtId });
+    }
+    if (storeStaffOr.length > 0) {
+      const res = await this.prisma.storeStaff.updateMany({
+        where: { isActive: true, OR: storeStaffOr },
+        data: { isActive: false },
+      });
+      storeStaffCount = res.count;
+    }
+
+    const employeeOr: Prisma.EmployeeWhereInput[] = [];
+    if (input.wecomUserids?.length) {
+      employeeOr.push({ wecomUserid: { in: input.wecomUserids } });
+    }
+    if (input.personExtId != null) {
+      employeeOr.push({ personExtId: input.personExtId });
+    }
+    if (employeeOr.length > 0) {
+      const res = await this.prisma.employee.updateMany({
+        where: { isActive: true, OR: employeeOr },
+        data: { isActive: false },
+      });
+      employeeCount = res.count;
+    }
+
+    if (storeStaffCount > 0 || employeeCount > 0) {
+      this.logger.warn(
+        `staff.deactivated 同步停用关联身份: storeStaff=${storeStaffCount} employee=${employeeCount}（不自动迁移客户/任务/绑定，请走管理端离职交接）`,
+      );
+    }
+    return { storeStaffCount, employeeCount };
   }
 
   private async deadLetter(

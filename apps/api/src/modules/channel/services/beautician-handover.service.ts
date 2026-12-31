@@ -99,9 +99,15 @@ export class BeauticianHandoverService {
     private readonly eventService: EventService,
   ) {}
 
-  /** 管理端下拉候选：在职 StoreStaff（含配对/未配对）与在职 Employee */
+  /**
+   * 管理端下拉候选：
+   * - 在职 StoreStaff / Employee（可作离职对象或接手人）；
+   * - 已停用但名下仍有未交接资产的身份（isActive=false 且有 ACTIVE 渠道绑定 / 归属客户 /
+   *   ACTIVE 顾问分配单 / PENDING 待办）→ 打 pendingHandover 标记纳入离职下拉，
+   *   供管理端看到「已停用·待交接」并继续执行人工交接（不进接手人下拉）。
+   */
   async options() {
-    const [storeStaffs, employees] = await Promise.all([
+    const [storeStaffs, employees, inactiveStoreStaffs, inactiveEmployees] = await Promise.all([
       this.prisma.storeStaff.findMany({
         where: { isActive: true },
         select: {
@@ -121,20 +127,99 @@ export class BeauticianHandoverService {
         select: { id: true, name: true, wecomUserid: true, phone: true, title: true },
         orderBy: [{ sort: 'asc' }, { createdAt: 'desc' }],
       }),
+      this.prisma.storeStaff.findMany({
+        where: { isActive: false },
+        select: {
+          id: true,
+          externalId: true,
+          name: true,
+          phone: true,
+          storeId: true,
+          employeeId: true,
+          store: { select: { id: true, name: true } },
+          employee: { select: { id: true, name: true, wecomUserid: true } },
+        },
+        orderBy: [{ name: 'asc' }],
+      }),
+      this.prisma.employee.findMany({
+        where: { isActive: false },
+        select: { id: true, name: true, wecomUserid: true, phone: true, title: true },
+        orderBy: [{ sort: 'asc' }, { createdAt: 'desc' }],
+      }),
     ]);
+
+    const pendingStoreStaff = (
+      await Promise.all(
+        inactiveStoreStaffs.map(async (s) => {
+          const [activeBindings, pendingTasks] = await Promise.all([
+            this.prisma.channelBinding.count({
+              where: { status: 'ACTIVE', storeStaffId: s.id },
+            }),
+            this.prisma.copilotTask.count({
+              where: { status: 'PENDING', beauticianExternalId: s.externalId },
+            }),
+          ]);
+          if (activeBindings === 0 && pendingTasks === 0) return null;
+          return {
+            id: s.id,
+            externalId: s.externalId,
+            name: s.name,
+            phone: s.phone,
+            storeId: s.storeId,
+            storeName: s.store?.name ?? null,
+            employeeId: s.employeeId,
+            employee: s.employee,
+            wecomPaired: Boolean(s.employee),
+            isActive: false,
+            pendingHandover: true,
+            pendingHandoverCounts: { activeBindings, pendingTasks },
+          };
+        }),
+      )
+    ).filter((s): s is NonNullable<typeof s> => s !== null);
+
+    const pendingEmployees = (
+      await Promise.all(
+        inactiveEmployees.map(async (e) => {
+          const [ownedContacts, activeAssignments, pendingTasks] = await Promise.all([
+            this.prisma.contact.count({ where: { ownerEmployeeId: e.id } }),
+            this.prisma.advisorAssignment.count({
+              where: { employeeId: e.id, status: 'ACTIVE' },
+            }),
+            this.prisma.copilotTask.count({ where: { status: 'PENDING', assigneeId: e.id } }),
+          ]);
+          if (ownedContacts === 0 && activeAssignments === 0 && pendingTasks === 0) return null;
+          return {
+            ...e,
+            isActive: false,
+            pendingHandover: true,
+            pendingHandoverCounts: { ownedContacts, activeAssignments, pendingTasks },
+          };
+        }),
+      )
+    ).filter((e): e is NonNullable<typeof e> => e !== null);
+
     return {
-      storeStaffs: storeStaffs.map((s) => ({
-        id: s.id,
-        externalId: s.externalId,
-        name: s.name,
-        phone: s.phone,
-        storeId: s.storeId,
-        storeName: s.store?.name ?? null,
-        employeeId: s.employeeId,
-        employee: s.employee,
-        wecomPaired: Boolean(s.employee),
-      })),
-      employees,
+      storeStaffs: [
+        ...storeStaffs.map((s) => ({
+          id: s.id,
+          externalId: s.externalId,
+          name: s.name,
+          phone: s.phone,
+          storeId: s.storeId,
+          storeName: s.store?.name ?? null,
+          employeeId: s.employeeId,
+          employee: s.employee,
+          wecomPaired: Boolean(s.employee),
+          isActive: true,
+          pendingHandover: false,
+        })),
+        ...pendingStoreStaff,
+      ],
+      employees: [
+        ...employees.map((e) => ({ ...e, isActive: true, pendingHandover: false })),
+        ...pendingEmployees,
+      ],
     };
   }
 

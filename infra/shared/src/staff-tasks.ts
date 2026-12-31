@@ -495,6 +495,9 @@ export const STAFF_TASK_RULE_DEFS: readonly StaffTaskRuleDef[] = [
  *   对不上的值原样透传 → 本 enum 拒收 → 死信并在 processError 留值）；
  * - 其余 mono 观察字段（单据名称/计数/操作人等）一并声明，规则引擎不消费、仅供展示。
  */
+/** 外部 id 数字键：主形态 number，兼容中台旧/字符串数字形态 */
+const NumericIdSchema = z.union([z.number().int(), z.string().regex(/^\d+$/)]);
+
 export const ItemcodeEventPayloadSchema = z.looseObject({
   // 单据 id（mono 自增主键；收件箱归一化成 string）
   transferId: z.union([z.string(), z.number()]).optional(),
@@ -560,8 +563,14 @@ export const ItemcodeEventPayloadSchema = z.looseObject({
   periodLabel: z.string().optional(),
   /** yyyy-MM-dd（performance.window_expiring） */
   expiryDate: z.string().optional(),
-  /** mono staff_staff.id（staff.deactivated 直处理键） */
+  /** mono staff_staff.id（staff.deactivated 直处理键，必填基线） */
   staffExtId: z.number().int().optional(),
+  /** mono base_person.id（staff.deactivated 可选扩展键） */
+  personExtId: NumericIdSchema.optional(),
+  /** 一物一码 user_expert.id 列表（→ StoreStaff.externalId）；可选，容忍字符串数字数组 */
+  expertExtIds: z.array(NumericIdSchema).optional(),
+  /** 企微成员 userid 列表（→ Employee.wecomUserid）；可选 */
+  wecomUserids: z.array(z.string().min(1)).optional(),
   // ─── D5-A 员工积分事件族（staff.points_changed；契约键表两仓 SSOT，
   //      mono open_mall_contract OUTBOX_PAYLOAD_CONTRACT 逐键对齐）───
   /** 一物一码身份类型 'guide' | 'expert'（销售积分当前恒为 expert） */
@@ -602,9 +611,19 @@ export function stripCustomerPhone(payload: ItemcodeEventPayload): ItemcodeEvent
 /** id 类声明键（mono 数值 id 容忍 → 归一化 string） */
 const ITEMCODE_PAYLOAD_ID_KEYS = ['transferId', 'exceptionId', 'returnId', 'warningId'] as const;
 
+/** 外部数字 id 声明键（字符串数字形态 → 归一化 number） */
+const ITEMCODE_PAYLOAD_NUMERIC_ID_KEYS = ['personExtId'] as const;
+
+function toNumericId(value: unknown): unknown {
+  if (typeof value === 'string' && /^\d+$/.test(value)) {
+    return Number(value);
+  }
+  return value;
+}
+
 /**
- * 入站载荷 id 归一化：数值 id 键统一转 string，再落库/消费。
- * 不依赖校验结果（对任意对象安全）：仅当声明 id 键的值是 number 时转 string。
+ * 入站载荷 id 归一化：数值 id 键统一转 string，数字外部 id（personExtId/expertExtIds）
+ * 统一转 number，再落库/消费。不依赖校验结果（对任意对象安全）。
  */
 export function normalizeItemcodePayload(payload: unknown): Record<string, unknown> {
   if (typeof payload !== 'object' || payload === null) {
@@ -615,6 +634,14 @@ export function normalizeItemcodePayload(payload: unknown): Record<string, unkno
     if (typeof out[key] === 'number') {
       out[key] = String(out[key]);
     }
+  }
+  for (const key of ITEMCODE_PAYLOAD_NUMERIC_ID_KEYS) {
+    if (out[key] !== undefined) {
+      out[key] = toNumericId(out[key]);
+    }
+  }
+  if (Array.isArray(out.expertExtIds)) {
+    out.expertExtIds = out.expertExtIds.map(toNumericId);
   }
   return out;
 }

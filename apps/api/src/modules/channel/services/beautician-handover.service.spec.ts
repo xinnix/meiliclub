@@ -47,6 +47,10 @@ function createCtx(
     employees?: Record<string, any>;
     bindings?: Array<{ id: string; userId: string; storeId: string | null }>;
     updateCount?: number;
+    activeStaffs?: any[];
+    inactiveStaffs?: any[];
+    activeEmployees?: any[];
+    inactiveEmployees?: any[];
   } = {},
 ) {
   const staffs = {
@@ -69,6 +73,8 @@ function createCtx(
     storeStaff: {
       findUnique: vi.fn(async ({ where }: any) => staffs[where.id] ?? null),
       findMany: vi.fn(async ({ where }: any) => {
+        if (where?.isActive === true) return overrides.activeStaffs ?? [];
+        if (where?.isActive === false) return overrides.inactiveStaffs ?? [];
         if (where?.employeeId) {
           return where.employeeId === 'emp_leave'
             ? [{ externalId: 1001 }, { externalId: 1009 }]
@@ -80,6 +86,11 @@ function createCtx(
     },
     employee: {
       findUnique: vi.fn(async ({ where }: any) => employees[where.id] ?? null),
+      findMany: vi.fn(async ({ where }: any) => {
+        if (where?.isActive === true) return overrides.activeEmployees ?? [];
+        if (where?.isActive === false) return overrides.inactiveEmployees ?? [];
+        return [];
+      }),
       updateMany: vi.fn(async () => ({ count: 1 })),
     },
     staffAccount: {
@@ -468,5 +479,130 @@ describe('BeauticianHandoverService.execute', () => {
         'admin_1',
       ),
     ).rejects.toMatchObject({ errorCode: HANDOVER_ERRORS.TARGET_SAME_AS_LEAVING });
+  });
+});
+
+describe('BeauticianHandoverService.options（待交接标记）', () => {
+  const activeStaffRow = {
+    id: 'st_active',
+    externalId: 1002,
+    name: '在职美容师',
+    phone: null,
+    storeId: 'store_a',
+    employeeId: null,
+    store: { id: 'store_a', name: '滨江店' },
+    employee: null,
+  };
+  const activeEmpRow = {
+    id: 'emp_active',
+    name: '在职成员',
+    wecomUserid: 'wx_active',
+    phone: null,
+    title: null,
+  };
+  const inactiveStaffWithWork = {
+    id: 'st_off_work',
+    externalId: 2001,
+    name: '已停用有待交接',
+    phone: null,
+    storeId: 'store_a',
+    employeeId: null,
+    store: { id: 'store_a', name: '滨江店' },
+    employee: null,
+  };
+  const inactiveStaffClean = {
+    ...inactiveStaffWithWork,
+    id: 'st_off_clean',
+    externalId: 2002,
+    name: '已停用无遗留',
+  };
+  const inactiveEmpWithWork = {
+    id: 'emp_off_work',
+    name: '已停用成员',
+    wecomUserid: 'wx_off_work',
+    phone: null,
+    title: null,
+  };
+  const inactiveEmpClean = {
+    ...inactiveEmpWithWork,
+    id: 'emp_off_clean',
+    name: '已停用无遗留成员',
+    wecomUserid: 'wx_off_clean',
+  };
+
+  function optionsCtx() {
+    const ctx = createCtx({
+      activeStaffs: [activeStaffRow],
+      inactiveStaffs: [inactiveStaffWithWork, inactiveStaffClean],
+      activeEmployees: [activeEmpRow],
+      inactiveEmployees: [inactiveEmpWithWork, inactiveEmpClean],
+    });
+    // 按对象 id 控制遗留数量
+    ctx.prisma.channelBinding.count = vi.fn(async ({ where }: any) =>
+      where?.storeStaffId === 'st_off_work' ? 2 : 0,
+    );
+    ctx.prisma.copilotTask.count = vi.fn(async ({ where }: any) => {
+      if (where?.assigneeId === 'emp_off_work') return 1;
+      return 0;
+    });
+    ctx.prisma.contact.count = vi.fn(async ({ where }: any) =>
+      where?.ownerEmployeeId === 'emp_off_work' ? 2 : 0,
+    );
+    ctx.prisma.advisorAssignment.count = vi.fn(async ({ where }: any) =>
+      where?.employeeId === 'emp_off_work' ? 1 : 0,
+    );
+    return ctx;
+  }
+
+  it('在职身份照常返回并标记 isActive=true / pendingHandover=false', async () => {
+    const { service } = optionsCtx();
+    const res = await service.options();
+    const activeStaff = res.storeStaffs.find((s) => s.id === 'st_active');
+    expect(activeStaff).toMatchObject({ isActive: true, pendingHandover: false });
+    const activeEmp = res.employees.find((e) => e.id === 'emp_active');
+    expect(activeEmp).toMatchObject({ isActive: true, pendingHandover: false });
+  });
+
+  it('已停用且有 ACTIVE 绑定 / PENDING 待办的 StoreStaff 标记待交接并带计数；无遗留者不返回', async () => {
+    const { service, prisma } = optionsCtx();
+    const res = await service.options();
+    const pending = res.storeStaffs.find((s) => s.id === 'st_off_work');
+    expect(pending).toMatchObject({
+      isActive: false,
+      pendingHandover: true,
+      pendingHandoverCounts: { activeBindings: 2, pendingTasks: 0 },
+    });
+    expect(prisma.copilotTask.count).toHaveBeenCalledWith({
+      where: { status: 'PENDING', beauticianExternalId: 2001 },
+    });
+    expect(res.storeStaffs.some((s) => s.id === 'st_off_clean')).toBe(false);
+  });
+
+  it('已停用且有归属客户 / ACTIVE 顾问分配单 / PENDING 任务的 Employee 标记待交接；无遗留者不返回', async () => {
+    const { service, prisma } = optionsCtx();
+    const res = await service.options();
+    const pending = res.employees.find((e) => e.id === 'emp_off_work');
+    expect(pending).toMatchObject({
+      isActive: false,
+      pendingHandover: true,
+      pendingHandoverCounts: { ownedContacts: 2, activeAssignments: 1, pendingTasks: 1 },
+    });
+    expect(prisma.copilotTask.count).toHaveBeenCalledWith({
+      where: { status: 'PENDING', assigneeId: 'emp_off_work' },
+    });
+    expect(res.employees.some((e) => e.id === 'emp_off_clean')).toBe(false);
+  });
+
+  it('已停用但仅有 PENDING 待办的 StoreStaff 也标记待交接', async () => {
+    const ctx = optionsCtx();
+    ctx.prisma.channelBinding.count = vi.fn(async () => 0);
+    ctx.prisma.copilotTask.count = vi.fn(async ({ where }: any) =>
+      where?.beauticianExternalId === 2001 ? 3 : 0,
+    );
+    const res = await ctx.service.options();
+    expect(res.storeStaffs.find((s) => s.id === 'st_off_work')).toMatchObject({
+      pendingHandover: true,
+      pendingHandoverCounts: { activeBindings: 0, pendingTasks: 3 },
+    });
   });
 });

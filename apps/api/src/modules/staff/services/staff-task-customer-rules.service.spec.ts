@@ -333,7 +333,12 @@ describe('staff.deactivated 即时失效（收件箱直处理 + exchange 拒绝�
       updateMany: vi.fn(async () => ({ count: 1 })),
       upsert: vi.fn(async ({ update }: any) => update as any),
     };
-    const prisma: any = { itemcodeEvent, staffAccount };
+    const prisma: any = {
+      itemcodeEvent,
+      staffAccount,
+      storeStaff: { updateMany: vi.fn(async () => ({ count: 1 })) },
+      employee: { updateMany: vi.fn(async () => ({ count: 1 })) },
+    };
     const rules: any = { process: vi.fn(async () => ({ action: 'CREATE', matched: true })) };
     const session: any = new StaffSessionService(
       prisma,

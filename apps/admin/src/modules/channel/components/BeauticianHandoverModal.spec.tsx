@@ -151,4 +151,47 @@ describe('BeauticianHandoverModal', () => {
     expect(await screen.findByText('候选数据加载失败')).toBeInTheDocument();
     expect(screen.getByText(/重\s*试/)).toBeInTheDocument();
   });
+
+  it('已停用·待交接身份：展示提示并在离职下拉打标', async () => {
+    mockTrpc.channel.handover.options.query.mockResolvedValueOnce({
+      ...OPTIONS,
+      storeStaffs: [
+        ...OPTIONS.storeStaffs,
+        {
+          id: 'st_off',
+          externalId: 1003,
+          name: '已停用美容师',
+          phone: null,
+          storeId: 'store_a',
+          storeName: '滨江店',
+          employeeId: null,
+          employee: null,
+          wecomPaired: false,
+          isActive: false,
+          pendingHandover: true,
+          pendingHandoverCounts: { activeBindings: 2, pendingTasks: 1 },
+        },
+      ],
+      employees: [
+        ...OPTIONS.employees,
+        {
+          id: 'emp_off',
+          name: '已停用成员',
+          wecomUserid: 'wx_off',
+          phone: null,
+          isActive: false,
+          pendingHandover: true,
+          pendingHandoverCounts: { ownedContacts: 1, activeAssignments: 0, pendingTasks: 0 },
+        },
+      ],
+    });
+    renderWithAntd(<BeauticianHandoverModal open onClose={vi.fn()} />);
+
+    expect(await screen.findByText('已停用·待交接')).toBeInTheDocument();
+    expect(screen.getByText(/已停用美容师（美容师）、已停用成员（企微成员）/)).toBeInTheDocument();
+
+    const comboboxes = screen.getAllByRole('combobox');
+    fireEvent.mouseDown(comboboxes[0]);
+    expect(await screen.findByText(/已停用美容师 · 滨江店.*已停用·待交接/)).toBeInTheDocument();
+  });
 });

@@ -38,10 +38,14 @@ function setup() {
   const rules: any = { process: vi.fn(async () => ({ action: 'CREATE', matched: true })) };
   const session: any = { deactivateByStaffExtId: vi.fn(async () => true) };
   const points: any = { creditFromEvent: vi.fn(async () => ({ status: 'credited' })) };
-  const prisma: any = { itemcodeEvent };
+  const storeStaff = { updateMany: vi.fn(async () => ({ count: 1 })) };
+  const employee = { updateMany: vi.fn(async () => ({ count: 1 })) };
+  const prisma: any = { itemcodeEvent, storeStaff, employee };
   return {
     service: new ItemcodeEventInboxService(prisma, rules, session, points),
     itemcodeEvent,
+    storeStaff,
+    employee,
     rules,
     session,
     points,
@@ -214,5 +218,107 @@ describe('ItemcodeEventInboxService（D5-A staff.points_changed 直处理）', (
     ).rejects.toThrow('db down');
     expect(rows[0]).toMatchObject({ status: 'FAILED' });
     expect(rows[0].processError).toContain('db down');
+  });
+});
+
+describe('ItemcodeEventInboxService（staff.deactivated 扩展键自动停用）', () => {
+  const deactivationEvent = (payload: Record<string, unknown>, eventId = 'evt_deact_ext') =>
+    event({
+      eventId,
+      type: OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED,
+      payload,
+    }) as never;
+
+  const extendedPayload = {
+    brandId: 1,
+    staffExtId: 301,
+    phone: '13700000001',
+    personExtId: 501,
+    expertExtIds: [301, 302],
+    wecomUserids: ['wx_emp_301'],
+  };
+
+  it('带新字段事件：同时停用 StaffAccount / StoreStaff / Employee（by-extId + wecomUserid）', async () => {
+    const { service, session, storeStaff, employee, rules, rows } = setup();
+    const out = await service.receive(deactivationEvent(extendedPayload));
+
+    expect(out).toMatchObject({ status: 'processed', outcome: 'DEACTIVATED' });
+    expect(session.deactivateByStaffExtId).toHaveBeenCalledWith(301);
+    expect(storeStaff.updateMany).toHaveBeenCalledWith({
+      where: {
+        isActive: true,
+        OR: [{ externalId: { in: [301, 302] } }, { personExtId: 501 }],
+      },
+      data: { isActive: false },
+    });
+    expect(employee.updateMany).toHaveBeenCalledWith({
+      where: {
+        isActive: true,
+        OR: [{ wecomUserid: { in: ['wx_emp_301'] } }, { personExtId: 501 }],
+      },
+      data: { isActive: false },
+    });
+    expect(rules.process).not.toHaveBeenCalled();
+    expect(rows[0].status).toBe('PROCESSED');
+  });
+
+  it('仅 personExtId 路径：按 personExtId 停用 StoreStaff 与 Employee', async () => {
+    const { service, storeStaff, employee } = setup();
+    const out = await service.receive(
+      deactivationEvent(
+        { brandId: 1, staffExtId: 301, phone: 'x', personExtId: 501 },
+        'evt_by_person',
+      ),
+    );
+    expect(out).toMatchObject({ status: 'processed', outcome: 'DEACTIVATED' });
+    expect(storeStaff.updateMany).toHaveBeenCalledWith({
+      where: { isActive: true, OR: [{ personExtId: 501 }] },
+      data: { isActive: false },
+    });
+    expect(employee.updateMany).toHaveBeenCalledWith({
+      where: { isActive: true, OR: [{ personExtId: 501 }] },
+      data: { isActive: false },
+    });
+  });
+
+  it('仅 expertExtIds / wecomUserids 路径：分别按 externalId 与 wecomUserid 停用', async () => {
+    const { service, storeStaff, employee } = setup();
+    await service.receive(
+      deactivationEvent(
+        { brandId: 1, staffExtId: 301, phone: 'x', expertExtIds: ['401'], wecomUserids: ['wx_a'] },
+        'evt_by_lists',
+      ),
+    );
+    expect(storeStaff.updateMany).toHaveBeenCalledWith({
+      where: { isActive: true, OR: [{ externalId: { in: [401] } }] },
+      data: { isActive: false },
+    });
+    expect(employee.updateMany).toHaveBeenCalledWith({
+      where: { isActive: true, OR: [{ wecomUserid: { in: ['wx_a'] } }] },
+      data: { isActive: false },
+    });
+  });
+
+  it('旧格式事件（无扩展键）：仅停用 StaffAccount，不查询/更新 StoreStaff/Employee', async () => {
+    const { service, session, storeStaff, employee } = setup();
+    const out = await service.receive(
+      deactivationEvent({ brandId: 1, staffExtId: 301, phone: '13700000001' }, 'evt_deact_old'),
+    );
+    expect(out).toMatchObject({ status: 'processed', outcome: 'DEACTIVATED' });
+    expect(session.deactivateByStaffExtId).toHaveBeenCalledWith(301);
+    expect(storeStaff.updateMany).not.toHaveBeenCalled();
+    expect(employee.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('重复执行处理逻辑（重放）不报错：updateMany 命中 0 仍 PROCESSED', async () => {
+    const { service, storeStaff, employee, rows } = setup();
+    await service.receive(deactivationEvent(extendedPayload, 'evt_deact_rep'));
+    // 模拟二次执行（停用幂等：已全部停用 → 命中 0）
+    storeStaff.updateMany.mockResolvedValue({ count: 0 });
+    employee.updateMany.mockResolvedValue({ count: 0 });
+    rows[0].status = 'DEAD_LETTER';
+    const out = await service.replay('evt_deact_rep');
+    expect(out).toMatchObject({ status: 'processed', outcome: 'DEACTIVATED' });
+    expect(rows[0].status).toBe('PROCESSED');
   });
 });
