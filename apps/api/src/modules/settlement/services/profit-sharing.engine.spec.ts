@@ -1220,7 +1220,7 @@ describe('calculateProfitSharing 分账手续费（feeRateBps）', () => {
     });
   });
 
-  it('取整：手续费向下取整 + 各方在可分配基数上向下取整', () => {
+  it('取整：手续费四舍五入 + 各方在可分配基数上向下取整', () => {
     const res = calculateProfitSharing(
       {
         source: 'MINIAPP',
@@ -1234,16 +1234,138 @@ describe('calculateProfitSharing 分账手续费（feeRateBps）', () => {
       5000,
     );
     expect(res.ok).toBe(true);
-    // floor(999 * 60 / 10000) = floor(5.994) = 5
+    // round(999 * 60 / 10000) = round(5.994) = 6
     expect(res.result).toMatchObject({
       calcBaseFen: 999,
-      feeAmountFen: 5,
-      distributableBaseFen: 994,
-      dealerAmountFen: 124, // floor(994 * 1250 / 10000) = floor(124.25)
-      brandAmountFen: 870,
+      feeAmountFen: 6,
+      distributableBaseFen: 993,
+      dealerAmountFen: 124, // floor(993 * 1250 / 10000) = floor(124.125)
+      brandAmountFen: 869,
     });
     const r = res.result!;
     expect(r.feeAmountFen + r.dealerAmountFen + r.brandAmountFen).toBe(r.calcBaseFen);
+  });
+
+  it('小额单 ¥1.00（100 分）+ 60 bps：手续费进位为 1 分，可分配 99 分，BRAND 余款兜底', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 100,
+        attribution: fullAttribution,
+        payeeType: 'BRAND',
+        feeRateBps: 60,
+        now: NOW,
+      },
+      [rule({ id: 'r', dealerRateBps: 2000, storeRateBps: 4500, beauticianRateBps: 500 })],
+      10000,
+    );
+    expect(res.ok).toBe(true);
+    // round(100 * 60 / 10000) = round(0.6) = 1；可分配 = 99
+    expect(res.result).toMatchObject({
+      calcBaseFen: 100,
+      feeRateBps: 60,
+      feeAmountFen: 1,
+      distributableBaseFen: 99,
+      dealerAmountFen: 19, // floor(99 * 2000 / 10000) = 19.8
+      storeAmountFen: 44, // floor(99 * 4500 / 10000) = 44.55
+      beauticianAmountFen: 4, // floor(99 * 500 / 10000) = 4.95
+      brandAmountFen: 32, // 余款兜底：99 - 19 - 44 - 4
+    });
+    const r = res.result!;
+    expect(
+      r.feeAmountFen +
+        r.dealerAmountFen +
+        r.storeAmountFen +
+        r.beauticianAmountFen +
+        r.brandAmountFen,
+    ).toBe(r.calcBaseFen);
+  });
+
+  it('手续费四舍五入边界：0.5 分进位、0.4/0.44 分舍去', () => {
+    const half = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 250,
+        attribution,
+        payeeType: 'BRAND',
+        feeRateBps: 60,
+        now: NOW,
+      },
+      [rule({ id: 'r', dealerRateBps: 1000 })],
+    );
+    // 250 * 60 / 10000 = 1.5 → 2
+    expect(half.ok).toBe(true);
+    expect(half.result).toMatchObject({
+      calcBaseFen: 250,
+      feeAmountFen: 2,
+      distributableBaseFen: 248,
+    });
+
+    const belowHalf = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 240,
+        attribution,
+        payeeType: 'BRAND',
+        feeRateBps: 60,
+        now: NOW,
+      },
+      [rule({ id: 'r', dealerRateBps: 1000 })],
+    );
+    // 240 * 60 / 10000 = 1.44 → 1
+    expect(belowHalf.ok).toBe(true);
+    expect(belowHalf.result).toMatchObject({
+      calcBaseFen: 240,
+      feeAmountFen: 1,
+      distributableBaseFen: 239,
+    });
+
+    const zeroPointFour = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 100,
+        attribution,
+        payeeType: 'BRAND',
+        feeRateBps: 40,
+        now: NOW,
+      },
+      [],
+    );
+    // 100 * 40 / 10000 = 0.4 → 0
+    expect(zeroPointFour.ok).toBe(true);
+    expect(zeroPointFour.result).toMatchObject({
+      calcBaseFen: 100,
+      feeAmountFen: 0,
+      distributableBaseFen: 100,
+    });
+  });
+
+  it('到店券分支同样四舍五入：应结 250 分 + 60 bps → 手续费 2 分，门店 248 分', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'STORE_COUPON',
+        totalAmountFen: 0,
+        storeSettlementAmountFen: 250,
+        attribution: fullAttribution,
+        feeRateBps: 60,
+        now: NOW,
+      },
+      [],
+    );
+    expect(res.ok).toBe(true);
+    // round(250 * 60 / 10000) = round(1.5) = 2
+    expect(res.result).toMatchObject({
+      calcBaseFen: 250,
+      feeAmountFen: 2,
+      distributableBaseFen: 248,
+      storeAmountFen: 248,
+    });
+    expect(res.result!.ruleSnapshot).toMatchObject({
+      storeCoupon: true,
+      feeRateBps: 60,
+      feeAmountFen: 2,
+      distributableBaseFen: 248,
+    });
   });
 
   it('cap 边界：50% 顶格按可分配基数校验并通过，fee 不占 cap 额度但扣减基数额度', () => {

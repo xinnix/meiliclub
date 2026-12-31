@@ -402,7 +402,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         isSecret: false,
         defaultValue: '60',
         optional: true,
-        help: '分账手续费率（基点 bps，0–10000 整数）：60 = 0.6%，0 = 不收手续费；按算账基数向下取整扣除手续费后再按规则比例分配（到店券单同样扣费）。影响所有分账记账流水（含普通订单与到店券单），每次记账快照当时费率、不重算历史流水（存量流水手续费默认 0）；账面记账不依赖 PROFIT_SHARING_ENABLED，direct / partner 两种支付模式均生效',
+        help: '分账手续费率（基点 bps，0–10000 整数）：60 = 0.6%，0 = 不收手续费；按算账基数四舍五入扣除手续费后再按规则比例分配（到店券单同样扣费）。影响所有分账记账流水（含普通订单与到店券单），每次记账快照当时费率、不重算历史流水（存量流水手续费默认 0）；账面记账不依赖 PROFIT_SHARING_ENABLED，direct / partner 两种支付模式均生效',
         placeholder: '60',
       },
       {

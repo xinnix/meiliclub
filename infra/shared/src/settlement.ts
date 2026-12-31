@@ -344,7 +344,7 @@ export const ProfitSharingLedgerSchema = z.object({
   calcBaseFen: z.number().int(),
   /** 手续费率（bps，记账时快照；存量流水缺省视为 0） */
   feeRateBps: z.number().int().optional(),
-  /** 手续费金额（分，floor(calcBaseFen × feeRateBps / 10000)；存量流水缺省视为 0） */
+  /** 手续费金额（分，round(calcBaseFen × feeRateBps / 10000) 四舍五入；存量流水缺省视为 0） */
   feeAmountFen: z.number().int().optional(),
   /** 可分配基数（分，calcBaseFen - feeAmountFen；存量流水缺省按 calcBaseFen） */
   distributableBaseFen: z.number().int().optional(),
