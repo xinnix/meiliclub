@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import type { Prisma } from '@meiliclub/database';
 import {
   DICT_TYPES,
   type DealerDict,
@@ -249,13 +250,48 @@ export class ItemcodeDictSyncService {
         ...personData,
         ...wecomData,
       };
-      await this.prisma.storeStaff.upsert({
+      const staff: { id?: string } = await this.prisma.storeStaff.upsert({
         where: { externalId: e.externalId },
         create: { externalId: e.externalId, ...data },
         update: data,
       });
+      // 美容师换店后对账清理跨店 ACTIVE 绑定（不变量：美容师必须属于当前门店）
+      await this.clearCrossStoreBindings(staff?.id, store?.id ?? null);
     }
     return items.length;
+  }
+
+  /**
+   * 美容师所属门店变更后，清理引用该美容师且门店槽位为其他门店的 ACTIVE 绑定：
+   * 置 storeStaffId/staffWecomAddedAt 为 null，保留门店槽位；storeId 为空的绑定不动。
+   * 清理失败只告警，不中断字典同步。
+   */
+  private async clearCrossStoreBindings(
+    staffId: string | undefined,
+    storeId: string | null,
+  ): Promise<void> {
+    if (!staffId) return;
+    try {
+      const where: Prisma.ChannelBindingWhereInput = {
+        status: 'ACTIVE',
+        storeStaffId: staffId,
+        AND: [{ storeId: { not: null } }, ...(storeId ? [{ storeId: { not: storeId } }] : [])],
+      };
+      const cleaned = await this.prisma.channelBinding.updateMany({
+        where,
+        data: { storeStaffId: null, staffWecomAddedAt: null },
+      });
+      if (cleaned.count > 0) {
+        this.logger.log(
+          `美容师换店清理跨店绑定 ${cleaned.count} 条: staff=${staffId} store=${storeId ?? 'null'}`,
+        );
+      }
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      this.logger.warn(
+        `美容师换店清理跨店绑定失败（不中断同步）: staff=${staffId} store=${storeId ?? 'null'}: ${message}`,
+      );
+    }
   }
 
   private async applyProducts(items: ProductDict[]): Promise<number> {

@@ -27,8 +27,14 @@ function makePrisma() {
       updateMany: vi.fn(async () => ({ count: 0 })),
     },
     storeStaff: {
-      upsert: vi.fn(async () => ({})),
+      upsert: vi.fn(async (args: any) => ({
+        id: `staff-local-${args?.where?.externalId ?? 0}`,
+        ...(args?.create ?? {}),
+      })),
       findUnique: vi.fn(async () => null),
+      updateMany: vi.fn(async () => ({ count: 0 })),
+    },
+    channelBinding: {
       updateMany: vi.fn(async () => ({ count: 0 })),
     },
     itemcodeProduct: {
@@ -178,6 +184,51 @@ describe('itemcode-dict-sync 增量同步', () => {
     const call = prisma.storeStaff.upsert.mock.calls[0][0];
     expect(call.create.wecomUserid).toBeUndefined();
     expect(call.update.wecomUserid).toBeUndefined();
+  });
+
+  it('experts 换店对账清理跨店 ACTIVE 绑定：清空 storeStaffId/staffWecomAddedAt，保留 storeId 为空的绑定', async () => {
+    prisma.store.findUnique.mockResolvedValue({ id: 'store-local-1', externalId: 88 });
+    prisma.channelBinding.updateMany.mockResolvedValue({ count: 2 });
+    const client = makeClient([{ items: EXAMPLE_EXPERTS_PAGE.items, hasMore: false }]);
+    const svc = new ItemcodeDictSyncService(prisma, client);
+    const outcome = await svc.syncIncremental('experts');
+
+    expect(outcome.upserts).toBe(1);
+    expect(prisma.channelBinding.updateMany).toHaveBeenCalledWith({
+      where: {
+        status: 'ACTIVE',
+        storeStaffId: 'staff-local-301',
+        AND: [{ storeId: { not: null } }, { storeId: { not: 'store-local-1' } }],
+      },
+      data: { storeStaffId: null, staffWecomAddedAt: null },
+    });
+  });
+
+  it('experts 美容师无所属门店（新 storeId=null）：清理其所有非空门店 ACTIVE 绑定', async () => {
+    prisma.store.findUnique.mockResolvedValue(null);
+    const client = makeClient([{ items: EXAMPLE_EXPERTS_PAGE.items, hasMore: false }]);
+    const svc = new ItemcodeDictSyncService(prisma, client);
+    await svc.syncIncremental('experts');
+
+    expect(prisma.channelBinding.updateMany).toHaveBeenCalledWith({
+      where: {
+        status: 'ACTIVE',
+        storeStaffId: 'staff-local-301',
+        AND: [{ storeId: { not: null } }],
+      },
+      data: { storeStaffId: null, staffWecomAddedAt: null },
+    });
+  });
+
+  it('experts 清理跨店绑定失败时不中断字典同步', async () => {
+    prisma.store.findUnique.mockResolvedValue({ id: 'store-local-1', externalId: 88 });
+    prisma.channelBinding.updateMany.mockRejectedValue(new Error('transient db error'));
+    const client = makeClient([{ items: EXAMPLE_EXPERTS_PAGE.items, hasMore: false }]);
+    const svc = new ItemcodeDictSyncService(prisma, client);
+    const outcome = await svc.syncIncremental('experts');
+
+    expect(outcome.upserts).toBe(1);
+    expect(prisma.storeStaff.upsert).toHaveBeenCalledTimes(1);
   });
 
   it('products 全字段 upsert（货号/积分/电商标记）', async () => {

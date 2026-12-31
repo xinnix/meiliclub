@@ -34,6 +34,7 @@ interface ActiveChannelBindingRow {
   storeStaff: {
     externalId: number | null;
     isActive: boolean;
+    storeId: string | null;
   } | null;
 }
 
@@ -63,11 +64,19 @@ export function buildStoreOrderAttributionSnapshot(
   };
 }
 
-/** 仅在职（isActive）美容师可冻结进新单归属快照；停用/离职者返回 null */
+/**
+ * 仅在职（isActive）且属于生效门店的美容师可冻结进新单归属快照：
+ * 不变量「美容师必须属于当前门店，否则不算/清空美容师」；停用/离职/跨店/所属门店为空均返回 null
+ */
 function activeStoreStaffExternalId(
-  storeStaff: { externalId: number | null; isActive: boolean } | null | undefined,
+  storeStaff:
+    | { externalId: number | null; isActive: boolean; storeId: string | null }
+    | null
+    | undefined,
+  effectiveStoreId: string | null,
 ): number | null {
   if (!storeStaff || !storeStaff.isActive) return null;
+  if (effectiveStoreId == null || storeStaff.storeId !== effectiveStoreId) return null;
   return storeStaff.externalId ?? null;
 }
 
@@ -111,7 +120,7 @@ export async function resolveOrderAttributionSnapshot(
             },
           },
           storeStaff: {
-            select: { externalId: true, isActive: true },
+            select: { externalId: true, isActive: true, storeId: true },
           },
         },
       })) ?? null)
@@ -122,7 +131,8 @@ export async function resolveOrderAttributionSnapshot(
       attributionStoreId: opts.store.id,
       storeExternalId: opts.store.externalId ?? null,
       dealerExternalId: opts.store.dealer?.externalId ?? binding?.dealerExternalId ?? null,
-      beauticianExternalId: activeStoreStaffExternalId(binding?.storeStaff),
+      // 生效门店为 opts.store：传入门店与 binding 不同店时不得带入 binding 的跨店美容师
+      beauticianExternalId: activeStoreStaffExternalId(binding?.storeStaff, opts.store.id),
       profitSharable: false,
     };
   }
@@ -131,7 +141,7 @@ export async function resolveOrderAttributionSnapshot(
     attributionStoreId: binding?.storeId ?? null,
     storeExternalId: binding?.store?.externalId ?? null,
     dealerExternalId: binding?.dealerExternalId ?? binding?.store?.dealer?.externalId ?? null,
-    beauticianExternalId: activeStoreStaffExternalId(binding?.storeStaff),
+    beauticianExternalId: activeStoreStaffExternalId(binding?.storeStaff, binding?.storeId ?? null),
     profitSharable: false,
   };
 }
@@ -139,8 +149,8 @@ export async function resolveOrderAttributionSnapshot(
 /**
  * 计算 claimOrder 的空写补全补丁：
  * - 绝不覆盖下单时已冻结的任何非空字段；
- * - 若订单已冻结归属门店（如 STORE 单），不把用户绑定的其他门店的 storeExternalId / dealerExternalId 混写进来，
- *   但仍空写补全 beauticianExternalId。
+ * - 若订单已冻结归属门店（如 STORE 单），不把用户绑定的其他门店的 storeExternalId / dealerExternalId 混写进来；
+ * - 美容师仅在「同店」时补写：existing 无归属门店（且 snapshot 有门店）或两归属门店一致；跨店不补。
  */
 export function buildAttributionBackfillPatch(
   existing: Partial<OrderAttributionFields>,
@@ -149,6 +159,10 @@ export function buildAttributionBackfillPatch(
   const patch: Partial<OrderAttributionFields> = {};
   const hasFrozenStore = existing.attributionStoreId != null;
   const sameStore = !hasFrozenStore || snapshot.attributionStoreId === existing.attributionStoreId;
+  // 美容师同店判定：无冻结门店时要求 snapshot 有门店；有冻结门店时要求归属门店一致
+  const beauticianSameStore = hasFrozenStore
+    ? snapshot.attributionStoreId === existing.attributionStoreId
+    : snapshot.attributionStoreId != null;
 
   if (!hasFrozenStore && snapshot.attributionStoreId != null) {
     patch.attributionStoreId = snapshot.attributionStoreId;
@@ -159,7 +173,11 @@ export function buildAttributionBackfillPatch(
   if (existing.dealerExternalId == null && sameStore && snapshot.dealerExternalId != null) {
     patch.dealerExternalId = snapshot.dealerExternalId;
   }
-  if (existing.beauticianExternalId == null && snapshot.beauticianExternalId != null) {
+  if (
+    existing.beauticianExternalId == null &&
+    beauticianSameStore &&
+    snapshot.beauticianExternalId != null
+  ) {
     patch.beauticianExternalId = snapshot.beauticianExternalId;
   }
 
