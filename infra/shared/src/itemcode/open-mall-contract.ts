@@ -771,7 +771,7 @@ export type OutboxEventType = (typeof OUTBOX_EVENT_TYPES)[keyof typeof OUTBOX_EV
  * | customer.points_claimed_first | 同上（仅首次额外发一条，同事务） |
  * | performance.registered | brandId, guidePhone, guideExtId?(number), productId, productName, amountFen?(number), periodLabel?, dealerExternalId(number), dealerPath(number[]) |
  * | performance.window_expiring | 同 registered + expiryDate(yyyy-MM-dd) |
- * | staff.deactivated | brandId, staffExtId(number), phone |
+ * | staff.deactivated | brandId, staffExtId(number), phone, personExtId?(number), expertExtIds?(number[]), wecomUserids?(string[]) |
  *
  * 手机号红线：payload/DB 可存；任务 payload（copilot_tasks）与 LLM 上下文剥明文 phone。
  */
@@ -819,7 +819,16 @@ export const CUSTOMER_EVENT_PAYLOAD_CONTRACT: Record<string, readonly string[]> 
     // M4-C：码值随事件进任务 payload（copilot_tasks），staffapp 任务详情跳业绩登记页预填
     'codeValue',
   ],
-  [OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]: ['brandId', 'staffExtId', 'phone'],
+  // 2026-12-31 扩展可选键（旧载荷无这些键仍合法）：personExtId=base_person.id；
+  // expertExtIds=user_expert.id[] → StoreStaff.externalId；wecomUserids → Employee.wecomUserid
+  [OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]: [
+    'brandId',
+    'staffExtId',
+    'phone',
+    'personExtId',
+    'expertExtIds',
+    'wecomUserids',
+  ],
 };
 
 /** 员工票载荷(拆分方案 §3.2;商城侧验签后换会话) */

@@ -392,3 +392,176 @@ describe('ExternalContactService 归属销售自动化', () => {
     expect(data.utmSource).toBe('shop01');
   });
 });
+
+describe('ExternalContactService 企微离职继承相关事件', () => {
+  let ctx: ReturnType<typeof createService>;
+
+  beforeEach(() => {
+    ctx = createService();
+  });
+
+  const mockEmployees = (byKey: Record<string, any>) => {
+    (ctx.employee.findUnique as any).mockImplementation(async ({ where }: any) => {
+      if (where?.wecomUserid != null) return byKey[`wecom:${where.wecomUserid}`] ?? null;
+      if (where?.id != null) return byKey[`id:${where.id}`] ?? null;
+      return null;
+    });
+  };
+
+  it('del_follow_user：仅写 metadata 审计标记，保留原 metadata，不改 ownerEmployeeId', async () => {
+    ctx.contact.findFirst.mockResolvedValue({
+      id: 'c1',
+      metadata: { liveCodeId: 'lc1' },
+    });
+    mockEmployees({ 'wecom:empWecom1': { id: 'emp1' } });
+
+    await ctx.service.handleChangeEvent(
+      { corpId: 'corp_demo' },
+      {
+        ChangeType: 'del_follow_user',
+        ExternalUserID: 'woExt1',
+        UserID: 'empWecom1',
+      },
+    );
+
+    expect(ctx.contact.findFirst).toHaveBeenCalledWith({
+      where: { OR: [{ openId: 'woExt1' }, { externalUserId: 'woExt1' }] },
+      select: { id: true, metadata: true },
+    });
+    expect(ctx.contact.update).toHaveBeenCalledTimes(1);
+    const data = ctx.contact.update.mock.calls[0][0].data;
+    expect(data.ownerEmployeeId).toBeUndefined();
+    expect(data.metadata).toMatchObject({
+      liveCodeId: 'lc1',
+      followUserRemovedBy: 'empWecom1',
+      followUserRemovedEmployeeId: 'emp1',
+    });
+    expect(data.metadata.followUserRemovedAt).toBeTruthy();
+    expect(ctx.channelBinding.applyWecomAdd).not.toHaveBeenCalled();
+  });
+
+  it('del_follow_user 未匹配到 Contact：仅记日志，不改数据', async () => {
+    ctx.contact.findFirst.mockResolvedValue(null);
+
+    await ctx.service.handleChangeEvent(
+      { corpId: 'corp_demo' },
+      { ChangeType: 'del_follow_user', ExternalUserID: 'woExt1', UserID: 'empWecom1' },
+    );
+
+    expect(ctx.contact.update).not.toHaveBeenCalled();
+    expect(ctx.contact.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('transfer_fail：无副作用（不查/不改 Contact/Employee，不改归属）', async () => {
+    await expect(
+      ctx.service.handleChangeEvent(
+        { corpId: 'corp_demo' },
+        {
+          ChangeType: 'transfer_fail',
+          ExternalUserID: 'woExt1',
+          UserID: 'empWecom1',
+          FailReason: 'CUSTOMER_REFUSED',
+        },
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(ctx.contact.findFirst).not.toHaveBeenCalled();
+    expect(ctx.contact.update).not.toHaveBeenCalled();
+    expect(ctx.contact.create).not.toHaveBeenCalled();
+    expect(ctx.employee.findUnique).not.toHaveBeenCalled();
+    expect(ctx.eventService.emit).not.toHaveBeenCalled();
+  });
+
+  it('add_external_contact：原 owner 仍 active 时不改派（维持仅空写不覆盖）', async () => {
+    mockEmployees({
+      'wecom:empWecom1': { id: 'emp1', isActive: true },
+      'id:emp-old': { id: 'emp-old', isActive: true },
+    });
+    ctx.contact.findUnique.mockResolvedValue({
+      id: 'c1',
+      ownerEmployeeId: 'emp-old',
+      utmSource: null,
+      metadata: { liveCodeId: 'lc1' },
+      tags: null,
+    });
+
+    await ctx.service.handleChangeEvent({ corpId: 'corp_demo' }, addEvent());
+
+    const data = ctx.contact.update.mock.calls[0][0].data;
+    expect(data.ownerEmployeeId).toBe('emp-old');
+    expect(data.metadata.ownerReassignedReason).toBeUndefined();
+  });
+
+  it('add_external_contact：原 owner 已停用且添加方在职 → 改派并写审计 metadata', async () => {
+    mockEmployees({
+      'wecom:empWecom1': { id: 'emp1', isActive: true },
+      'id:emp-old': { id: 'emp-old', isActive: false },
+    });
+    ctx.contact.findUnique.mockResolvedValue({
+      id: 'c1',
+      ownerEmployeeId: 'emp-old',
+      utmSource: null,
+      metadata: { liveCodeId: 'lc1' },
+      tags: null,
+    });
+
+    await ctx.service.handleChangeEvent({ corpId: 'corp_demo' }, addEvent());
+
+    const data = ctx.contact.update.mock.calls[0][0].data;
+    expect(data.ownerEmployeeId).toBe('emp1');
+    expect(data.metadata).toMatchObject({
+      liveCodeId: 'lc1',
+      ownerReassignedReason: 'PREVIOUS_OWNER_INACTIVE',
+      ownerReassignedFrom: 'emp-old',
+    });
+    expect(data.metadata.ownerReassignedAt).toBeTruthy();
+    // 只更新一次 Contact，不重复写
+    expect(ctx.contact.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('add_half_external_contact：同样支持原 owner 已停用时改派', async () => {
+    mockEmployees({
+      'wecom:empWecom1': { id: 'emp1', isActive: true },
+      'id:emp-old': { id: 'emp-old', isActive: false },
+    });
+    ctx.contact.findUnique.mockResolvedValue({
+      id: 'c1',
+      ownerEmployeeId: 'emp-old',
+      utmSource: null,
+      metadata: null,
+      tags: null,
+    });
+
+    await ctx.service.handleChangeEvent(
+      { corpId: 'corp_demo' },
+      addEvent({ ChangeType: 'add_half_external_contact' }),
+    );
+
+    const data = ctx.contact.update.mock.calls[0][0].data;
+    expect(data.ownerEmployeeId).toBe('emp1');
+    expect(data.metadata).toMatchObject({
+      ownerReassignedReason: 'PREVIOUS_OWNER_INACTIVE',
+      ownerReassignedFrom: 'emp-old',
+    });
+  });
+
+  it('add_external_contact：原 owner 已停用但添加方也停用/未建档 → 不改派', async () => {
+    mockEmployees({
+      'wecom:empWecom1': { id: 'emp1', isActive: false },
+      'id:emp-old': { id: 'emp-old', isActive: false },
+    });
+    ctx.contact.findUnique.mockResolvedValue({
+      id: 'c1',
+      ownerEmployeeId: 'emp-old',
+      utmSource: null,
+      metadata: null,
+      tags: null,
+    });
+
+    await ctx.service.handleChangeEvent({ corpId: 'corp_demo' }, addEvent());
+
+    const data = ctx.contact.update.mock.calls[0][0].data;
+    expect(data.ownerEmployeeId).toBe('emp-old');
+    expect(data.metadata.ownerReassignedReason).toBeUndefined();
+  });
+});

@@ -303,3 +303,41 @@ describe('M3-R 顾客类事件契约（键表 SSOT + 手机号红线）', () => 
     ]);
   });
 });
+
+describe('staff.deactivated 扩展载荷兼容（2026-12-31 可选键）', () => {
+  const legacyPayload = { brandId: 1, staffExtId: 301, phone: '13700000001' };
+
+  it('旧载荷（仅 brandId/staffExtId/phone）仍合法', () => {
+    expect(ItemcodeEventPayloadSchema.safeParse(legacyPayload).success).toBe(true);
+    expect(legacyPayload).toMatchObject({ brandId: 1, staffExtId: 301, phone: '13700000001' });
+  });
+
+  it('新可选键 personExtId/expertExtIds/wecomUserids 被接受', () => {
+    const extended = {
+      ...legacyPayload,
+      personExtId: 501,
+      expertExtIds: [301, 302],
+      wecomUserids: ['wx_emp_301'],
+    };
+    const parsed = ItemcodeEventPayloadSchema.safeParse(extended);
+    expect(parsed.success).toBe(true);
+    expect(ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]).toMatchObject({
+      personExtId: 501,
+      expertExtIds: [301],
+      wecomUserids: ['wx_emp_301'],
+    });
+  });
+
+  it('字符串数字形态（personExtId / expertExtIds）可解析并经 normalize 归一化成 number', () => {
+    const stringy = {
+      ...legacyPayload,
+      personExtId: '501',
+      expertExtIds: ['301', 302],
+    };
+    const parsed = ItemcodeEventPayloadSchema.safeParse(stringy);
+    expect(parsed.success).toBe(true);
+    const normalized = normalizeItemcodePayload(parsed.success ? parsed.data : stringy);
+    expect(normalized.personExtId).toBe(501);
+    expect(normalized.expertExtIds).toEqual([301, 302]);
+  });
+});

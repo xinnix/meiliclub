@@ -154,6 +154,10 @@ export const ITEMCODE_EVENT_PAYLOAD_EXAMPLES: Record<string, Record<string, unkn
     brandId: 1,
     staffExtId: 301,
     phone: '13700000001',
+    // 2026-12-31 可选扩展键（旧载荷仅 brandId/staffExtId/phone 仍合法）
+    personExtId: 501,
+    expertExtIds: [301],
+    wecomUserids: ['wx_emp_301'],
   },
   // ─── D5-A 员工积分（逐字段镜像 mono server/test/fixtures/staff-points-payloads.json
   //      ACTIVATE 形状；RETURN 变体 amount 为负、sourceType/sourceId 相应取值）───

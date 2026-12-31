@@ -27,6 +27,9 @@ interface HandoverStoreStaffOption {
   employeeId: string | null;
   employee: { id: string; name: string; wecomUserid: string | null } | null;
   wecomPaired: boolean;
+  isActive?: boolean;
+  pendingHandover?: boolean;
+  pendingHandoverCounts?: { activeBindings: number; pendingTasks: number };
 }
 
 interface HandoverEmployeeOption {
@@ -35,6 +38,13 @@ interface HandoverEmployeeOption {
   wecomUserid: string | null;
   phone: string | null;
   title?: string | null;
+  isActive?: boolean;
+  pendingHandover?: boolean;
+  pendingHandoverCounts?: {
+    ownedContacts: number;
+    activeAssignments: number;
+    pendingTasks: number;
+  };
 }
 
 interface HandoverOptions {
@@ -171,13 +181,13 @@ export function BeauticianHandoverModal({ open, onClose, onDone }: BeauticianHan
         value: s.id,
         label: `${s.name} · ${s.storeName ?? '无门店'}${s.phone ? ` · ${s.phone}` : ''} · ${
           s.wecomPaired ? `已配对 ${s.employee?.name ?? ''}` : '未配对企微'
-        }`,
+        }${s.pendingHandover ? ' · 已停用·待交接' : ''}`,
       })),
     [options.storeStaffs],
   );
 
   const targetStaffOptions = useMemo(() => {
-    const pool = options.storeStaffs.filter((s) => s.id !== leavingStaffId);
+    const pool = options.storeStaffs.filter((s) => s.id !== leavingStaffId && s.isActive !== false);
     const filtered =
       leavingStaff?.storeId && !allowCrossStore
         ? pool.filter((s) => s.storeId === leavingStaff.storeId)
@@ -194,7 +204,9 @@ export function BeauticianHandoverModal({ open, onClose, onDone }: BeauticianHan
     () =>
       options.employees.map((e) => ({
         value: e.id,
-        label: `${e.name}（${e.wecomUserid ?? '无企微 userid'}）`,
+        label: `${e.name}（${e.wecomUserid ?? '无企微 userid'}）${
+          e.pendingHandover ? ' · 已停用·待交接' : ''
+        }`,
       })),
     [options.employees],
   );
@@ -202,9 +214,17 @@ export function BeauticianHandoverModal({ open, onClose, onDone }: BeauticianHan
   const targetEmployeeOptions = useMemo(
     () =>
       options.employees
-        .filter((e) => e.id !== leavingEmployeeId)
+        .filter((e) => e.id !== leavingEmployeeId && e.isActive !== false)
         .map((e) => ({ value: e.id, label: `${e.name}（${e.wecomUserid ?? '无企微 userid'}）` })),
     [options.employees, leavingEmployeeId],
+  );
+
+  const pendingHandoverNames = useMemo(
+    () => [
+      ...options.storeStaffs.filter((s) => s.pendingHandover).map((s) => `${s.name}（美容师）`),
+      ...options.employees.filter((e) => e.pendingHandover).map((e) => `${e.name}（企微成员）`),
+    ],
+    [options.storeStaffs, options.employees],
   );
 
   function handleLeavingStaffChange(staffId: string) {
@@ -333,6 +353,16 @@ export function BeauticianHandoverModal({ open, onClose, onDone }: BeauticianHan
         style={{ marginBottom: 12 }}
         message="客户跟店走：默认迁移到接手美容师；无接手人则清空美容师槽位、保留门店槽位。分账流水与员工积分不迁移，由线下处理。"
       />
+
+      {pendingHandoverNames.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="已停用·待交接"
+          description={`以下身份已自动停用但名下仍有客户/绑定/待办，请选择并执行交接：${pendingHandoverNames.join('、')}`}
+        />
+      )}
 
       {optionsError && (
         <Alert

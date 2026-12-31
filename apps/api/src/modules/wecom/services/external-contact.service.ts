@@ -63,8 +63,13 @@ export class ExternalContactService {
       await this.handleAdd(config, parsed.State, externalUserId, parsed.WelcomeCode, parsed.UserID);
     } else if (changeType === 'del_external_contact') {
       await this.handleDelete(config.corpId, externalUserId);
+    } else if (changeType === 'del_follow_user') {
+      // 接待成员解除：仅写审计 metadata，不改归属/绑定（迁移由管理端人工交接执行）
+      await this.handleDelFollowUser(externalUserId, parsed.UserID);
+    } else if (changeType === 'transfer_fail') {
+      // 客户接替失败：记 warn 日志（原始事件已由 controller 落 WecomEvent），不改任何归属状态
+      this.handleTransferFail(config.corpId, externalUserId, parsed);
     }
-    // del_follow_user（接待成员解除）V1 忽略
   }
 
   private async handleAdd(
@@ -121,24 +126,58 @@ export class ExternalContactService {
     }
 
     let existingOwner: string | null = null;
+    let reassignedFrom: string | null = null;
     const contact = await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const existing = await tx.contact.findUnique({ where: { openId: externalUserId } });
       const now = new Date().toISOString();
       existingOwner = existing?.ownerEmployeeId ?? null;
+
+      // 企微离职继承安全例外：原归属 Employee 已停用且本次添加方为在职 Employee 时改派，
+      // 并写审计字段；原归属仍 active 时维持「仅空写不覆盖人工改派」。
+      if (
+        existing?.ownerEmployeeId &&
+        ownerEmployeeId &&
+        existing.ownerEmployeeId !== ownerEmployeeId
+      ) {
+        const previousOwner = await tx.employee.findUnique({
+          where: { id: existing.ownerEmployeeId },
+          select: { id: true, isActive: true },
+        });
+        if (previousOwner && previousOwner.isActive === false) {
+          reassignedFrom = existing.ownerEmployeeId;
+        }
+      }
+      const reassigned = reassignedFrom !== null;
+      const nextOwnerEmployeeId = reassigned
+        ? ownerEmployeeId
+        : (existing?.ownerEmployeeId ?? ownerEmployeeId);
+      const reassignMetadata = reassigned
+        ? {
+            ownerReassignedReason: 'PREVIOUS_OWNER_INACTIVE',
+            ownerReassignedAt: now,
+            ownerReassignedFrom: reassignedFrom,
+          }
+        : undefined;
 
       if (existing) {
         return tx.contact.update({
           where: { id: existing.id },
           data: {
             externalUserId,
-            ownerEmployeeId: existing.ownerEmployeeId ?? ownerEmployeeId,
+            ownerEmployeeId: nextOwnerEmployeeId,
             utmSource: liveCode
               ? liveCode.state
               : acquisitionLink
                 ? acquisitionLink.customerChannel
                 : existing.utmSource,
             // 回流清流失标记（KF 归属路由/分群据此恢复）；活码/获客链接归因缓存照常合并
-            metadata: this.mergeMetadata(existing.metadata, liveCode, acquisitionLink, true),
+            metadata: this.mergeMetadata(
+              existing.metadata,
+              liveCode,
+              acquisitionLink,
+              true,
+              reassignMetadata,
+            ),
             tags: liveCode
               ? (this.mergeAutoTags(
                   existing.tags,
@@ -154,7 +193,7 @@ export class ExternalContactService {
         data: {
           openId: externalUserId,
           externalUserId,
-          ownerEmployeeId,
+          ownerEmployeeId: nextOwnerEmployeeId,
           utmSource: liveCode?.state ?? acquisitionLink?.customerChannel,
           metadata: liveCode
             ? { liveCodeId: liveCode.id }
@@ -176,6 +215,10 @@ export class ExternalContactService {
     if (ownerEmployeeId && !existingOwner) {
       this.logger.log(
         `归属销售: ${externalUserId} → employee=${ownerEmployeeId}（加好友自动首属）`,
+      );
+    } else if (ownerEmployeeId && reassignedFrom) {
+      this.logger.log(
+        `归属销售改派: ${externalUserId} ${reassignedFrom} → employee=${ownerEmployeeId}（原归属已停用，PREVIOUS_OWNER_INACTIVE）`,
       );
     }
 
@@ -293,13 +336,66 @@ export class ExternalContactService {
     });
   }
 
+  /**
+   * 接待成员解除（del_follow_user）：仅写 Contact.metadata 审计标记，
+   * 不改 ownerEmployeeId、不动 ChannelBinding（客户迁移仍由管理端人工交接执行）。
+   */
+  private async handleDelFollowUser(
+    externalUserId: string,
+    memberWecomUserid?: string,
+  ): Promise<void> {
+    const contact = await this.prisma.contact.findFirst({
+      where: { OR: [{ openId: externalUserId }, { externalUserId }] },
+      select: { id: true, metadata: true },
+    });
+    if (!contact) {
+      this.logger.warn(
+        `接待成员解除事件未匹配到档案: externalUserId=${externalUserId}, member=${memberWecomUserid ?? '-'}（仅打点，数据不变）`,
+      );
+      return;
+    }
+    const removedBy = memberWecomUserid ?? null;
+    const employee = removedBy
+      ? await this.prisma.employee.findUnique({
+          where: { wecomUserid: removedBy },
+          select: { id: true },
+        })
+      : null;
+    const base = (contact.metadata as Record<string, any>) ?? {};
+    const next: Record<string, any> = {
+      ...base,
+      followUserRemovedAt: new Date().toISOString(),
+      followUserRemovedBy: removedBy,
+    };
+    if (employee) next.followUserRemovedEmployeeId = employee.id;
+    await this.prisma.contact.update({
+      where: { id: contact.id },
+      data: { metadata: next },
+    });
+    this.logger.log(
+      `接待成员解除: externalUserId=${externalUserId}, contact=${contact.id}, member=${removedBy ?? '-'}, employee=${employee?.id ?? '-'}（仅审计标记，归属/绑定不变）`,
+    );
+  }
+
+  /** 客户接替失败（transfer_fail）：只记 warn 日志，原始事件已由 controller 落 WecomEvent */
+  private handleTransferFail(
+    corpId: string,
+    externalUserId: string,
+    parsed: Record<string, string>,
+  ): void {
+    this.logger.warn(
+      `客户接替失败(transfer_fail): corpId=${corpId}, externalUserId=${externalUserId}, member=${parsed.UserID ?? '-'}, reason=${parsed.FailReason ?? 'UNKNOWN'}（不改归属状态，原始事件见 WecomEvent）`,
+    );
+  }
+
   private mergeMetadata(
     metadata: Prisma.JsonValue | null | undefined,
     liveCode: LiveCodeRecord | null,
     acquisitionLink: AcquisitionLinkRecord | null = null,
     clearLost = false,
+    extra?: Record<string, any>,
   ): Prisma.JsonObject | undefined {
-    if (!liveCode && !acquisitionLink && !clearLost) return undefined;
+    if (!liveCode && !acquisitionLink && !clearLost && !extra) return undefined;
     const next: Record<string, any> = { ...((metadata as Record<string, any>) ?? {}) };
     if (clearLost) next.lostExternalAt = null;
     if (liveCode) {
@@ -312,6 +408,7 @@ export class ExternalContactService {
       next.acquisitionLinkName = acquisitionLink.linkName;
       next.acquiredAt = new Date().toISOString();
     }
+    if (extra) Object.assign(next, extra);
     return next;
   }
 
