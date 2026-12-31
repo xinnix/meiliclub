@@ -299,7 +299,45 @@ describe('OrgProjectionService（mono org.projection 投影消费）', () => {
     expect(outcome.conflicts.some((c) => c.reason.includes('已有配对'))).toBe(true);
   });
 
-  it('唯一 revision 幂等：同 revision 与旧 revision 均跳过，不重复写', async () => {
+  it('同 revision 两分片都应用：分片 1 落库后分片 2 不被跳过', async () => {
+    const prisma = makeFakePrisma();
+    const svc = new OrgProjectionService(prisma);
+    const revision = '20261231-003';
+
+    const first = await svc.applyProjection(
+      projection({
+        revision,
+        members: [member({ personExtId: 501, wecomUserid: 'wangxl', expertExtIds: [301] })],
+      }),
+    );
+    const second = await svc.applyProjection(
+      projection({
+        revision,
+        members: [
+          member({
+            personExtId: 502,
+            name: '李四',
+            phone: '13800000002',
+            wecomUserid: 'lisi',
+            expertExtIds: [302],
+          }),
+        ],
+      }),
+    );
+
+    expect(first.skipped).toBeUndefined();
+    expect(second.skipped).toBeUndefined();
+    expect(first.employees.created).toBe(1);
+    expect(second.employees.created).toBe(1);
+    expect(prisma._employees.size).toBe(2);
+    expect([...prisma._employees.values()].map((e) => e.wecomUserid).sort()).toEqual([
+      'lisi',
+      'wangxl',
+    ]);
+    expect(prisma._settings.get(ORG_PROJECTION_REVISION_KEY).value).toBe(revision);
+  });
+
+  it('旧 revision 跳过：不处理成员且不覆盖已应用版本', async () => {
     const prisma = makeFakePrisma({
       settings: { [ORG_PROJECTION_REVISION_KEY]: '20261231-002' },
       employees: [{ id: 'emp_1', wecomUserid: 'wangxl', personExtId: 501, name: '旧名' }],
@@ -309,19 +347,23 @@ describe('OrgProjectionService（mono org.projection 投影消费）', () => {
     const stale = await svc.applyProjection(projection({ revision: '20261231-001' }));
     expect(stale.skipped).toBe('STALE_REVISION');
     expect(stale.employees.updated).toBe(0);
-
-    const same = await svc.applyProjection(projection({ revision: '20261231-002' }));
-    expect(same.skipped).toBe('SAME_REVISION');
     expect(prisma._employees.get('emp_1').name).toBe('旧名');
+    expect(prisma._settings.get(ORG_PROJECTION_REVISION_KEY).value).toBe('20261231-002');
   });
 
-  it('同一 eventId 重投（不同 revision 也幂等）由 revision 兜底：再次应用同版本跳过', async () => {
+  it('重复同片（同 revision）幂等：不重复建员工，已应用版本保持', async () => {
     const prisma = makeFakePrisma();
     const svc = new OrgProjectionService(prisma);
-    await svc.applyProjection(projection({ revision: '5' }));
-    const second = await svc.applyProjection(projection({ revision: '5' }));
-    expect(second.skipped).toBe('SAME_REVISION');
+    const payload = projection({ revision: '5' });
+    const first = await svc.applyProjection(payload);
+    const second = await svc.applyProjection(payload);
+
+    expect(first.employees.created).toBe(1);
+    expect(second.skipped).toBeUndefined();
+    expect(second.employees.created).toBe(0);
+    expect(second.employees.updated).toBe(1);
     expect(prisma._employees.size).toBe(1);
+    expect(prisma._settings.get(ORG_PROJECTION_REVISION_KEY).value).toBe('5');
   });
 
   it('无法匹配（无 personExtId 命中、无 wecomUserid、无 phone）→ 不新建，进冲突清单', async () => {

@@ -16,8 +16,8 @@ export interface OrgProjectionConflict {
 
 export interface OrgProjectionOutcome {
   revision: string;
-  /** 版本不新于已应用版本 → 跳过（幂等） */
-  skipped?: 'SAME_REVISION' | 'STALE_REVISION';
+  /** 版本旧于已应用版本 → 跳过（幂等）；同 revision 分片须全部应用 */
+  skipped?: 'STALE_REVISION';
   full: boolean;
   employees: { created: number; updated: number; deactivated: number };
   storeStaff: { updated: number; deactivated: number; paired: number; notFound: number };
@@ -79,7 +79,10 @@ interface EmployeeRow {
  *   门店归属不强行改（沿用「在职门店不可变」护栏口径，差异记冲突）；
  *   employeeId 空且员工唯一未占用时直接写入配对，**不覆盖已有配对（含 MANUAL）**；
  *   冲突/占用进未匹配清单。
- * - 幂等：revision <= 已应用版本直接跳过；已应用版本持久化到 SystemSetting。
+ * - 幂等：仅 revision < 已应用版本跳过；同一批次的多个分片共享同一 revision
+ *   （eventId=org-proj:<revision>:<chunk>），同 revision 必须全部应用（重复同片依靠
+ *   成员 upsert 幂等 + inbox eventId 去重）；已应用版本只在 revision > 已应用时更新，
+ *   持久化到 SystemSetting。
  * - full=true：仅处理显式列出成员，不删除/不停用未列出者，仅记日志。
  */
 @Injectable()
@@ -90,12 +93,13 @@ export class OrgProjectionService {
 
   async applyProjection(payload: OrgProjectionPayload): Promise<OrgProjectionOutcome> {
     const applied = await this.readAppliedRevision();
-    if (applied && compareOrgProjectionRevisions(payload.revision, applied) <= 0) {
-      const skipped = payload.revision === applied ? 'SAME_REVISION' : 'STALE_REVISION';
+    const revisionCmp = applied ? compareOrgProjectionRevisions(payload.revision, applied) : 1;
+    // 仅旧版本跳过；同 revision 允许继续应用（mono 同批次按 ≤200 分片共享 revision）
+    if (applied && revisionCmp < 0) {
       this.logger.debug(
-        `org.projection 跳过：revision=${payload.revision} 已应用=${applied}（${skipped}）`,
+        `org.projection 跳过：revision=${payload.revision} 已应用=${applied}（STALE_REVISION）`,
       );
-      return { ...emptyOutcome(payload.revision, payload.full), skipped };
+      return { ...emptyOutcome(payload.revision, payload.full), skipped: 'STALE_REVISION' };
     }
 
     const outcome = emptyOutcome(payload.revision, payload.full);
@@ -113,7 +117,10 @@ export class OrgProjectionService {
       await this.syncStoreStaff(member, employeeId, outcome, pairedEmployeeIds);
     }
 
-    await this.saveAppliedRevision(payload.revision);
+    // 只在 revision 严格更新时推进已应用版本（同 revision 分片不重复写）
+    if (!applied || revisionCmp > 0) {
+      await this.saveAppliedRevision(payload.revision);
+    }
     if (outcome.conflicts.length > 0) {
       this.logger.warn(
         `org.projection revision=${payload.revision} 人工冲突/未匹配 ${outcome.conflicts.length} 条：` +
