@@ -4456,6 +4456,25 @@ export type {
   SettingFieldView,
 } from './settings-catalog.js';
 
+export {
+  MASTER_DATA_MODES,
+  MASTER_DATA_OVERRIDES,
+  MASTER_DATA_DOMAINS,
+  MASTER_DATA_SETTING_KEYS,
+  MASTER_DATA_DOMAIN_LABELS,
+  MASTER_DATA_READONLY_ERROR_CODE,
+  MASTER_DATA_READONLY_MESSAGE,
+  MasterDataModeSchema,
+  resolveMasterDataMode,
+  resolveMasterDataModes,
+} from './masterdata.js';
+export type {
+  MasterDataMode,
+  MasterDataOverride,
+  MasterDataDomain,
+  MasterDataModeView,
+} from './masterdata.js';
+
 // ─── 管理后台信息架构（菜单 / 路由 / 角色勾选树 单一来源）───────────────────────
 export {
   ADMIN_MODULE_KEYS,

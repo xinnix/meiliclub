@@ -146,3 +146,44 @@ describe('settings-catalog 分账模式开关与分组域', () => {
     expect(field.help).toContain('WX_PAY_BRAND_SHARING_ENABLED=true');
   });
 });
+
+describe('settings-catalog 主数据托管模式（masterdata 分组）', () => {
+  const group = SETTING_GROUPS.find((g) => g.key === 'masterdata')!;
+
+  it('分组归属 masterdata 域、kind=system、仅超管可见（权限域独立）', () => {
+    expect(group).toBeDefined();
+    expect(group.domain).toBe('masterdata');
+    expect(group.kind).toBe('system');
+    expect(group.label).toBe('主数据托管模式');
+  });
+
+  it('总开关 MASTER_DATA_SOURCE：options LOCAL/MONO、默认 LOCAL、可选', () => {
+    const field = group.fields.find((f) => f.key === 'MASTER_DATA_SOURCE')!;
+    expect(field).toBeDefined();
+    expect(field.options?.map((o) => o.value)).toEqual(['LOCAL', 'MONO']);
+    expect(field.defaultValue).toBe('LOCAL');
+    expect(field.optional).toBe(true);
+    expect(field.help).toContain('分域');
+  });
+
+  it('四个分域覆盖字段：options INHERIT/LOCAL/MONO、默认 INHERIT、可选', () => {
+    const keys = [
+      'MASTER_DATA_MODE_ORG_PERSON',
+      'MASTER_DATA_MODE_STORE_DEALER',
+      'MASTER_DATA_MODE_PRODUCT_DICT',
+      'MASTER_DATA_MODE_GUIDE_STORE',
+    ];
+    for (const key of keys) {
+      const field = group.fields.find((f) => f.key === key)!;
+      expect(field, key).toBeDefined();
+      expect(field.options?.map((o) => o.value)).toEqual(['INHERIT', 'LOCAL', 'MONO']);
+      expect(field.defaultValue).toBe('INHERIT');
+      expect(field.optional).toBe(true);
+    }
+  });
+
+  it('既有 WECOM_ORG_SYNC_ENABLED 保持不动', () => {
+    const wecom = SETTING_GROUPS.find((g) => g.key === 'wecom')!;
+    expect(wecom.fields.some((f) => f.key === 'WECOM_ORG_SYNC_ENABLED')).toBe(true);
+  });
+});
