@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { PersonMapItem } from '@meiliclub/shared';
+import { PERSON_MASTER_RECONCILE_STATE_KEY, type PersonMapItem } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
   buildPersonIndex,
@@ -124,6 +124,7 @@ export class PersonMasterSyncService {
       }
       const outcome = await this.reconcileItems(items);
       outcome.pages = pages;
+      await this.recordReconcileState(outcome);
       this.logger.log(
         `人员主档对账完成：页=${pages} 扫描=${outcome.scanned} 补空=${outcome.filled} 保留=${outcome.kept} 人工清单=${outcome.manual.length}`,
       );
@@ -131,6 +132,27 @@ export class PersonMasterSyncService {
     } finally {
       this.running = false;
     }
+  }
+
+  /** 持久化最近一次对账成功时间与指标（SystemSetting 内部键；供就绪度/Setup 派生） */
+  private async recordReconcileState(outcome: PersonMasterSyncOutcome): Promise<void> {
+    const value = JSON.stringify({
+      at: new Date().toISOString(),
+      ok: true,
+      pages: outcome.pages,
+      scanned: outcome.scanned,
+      filled: outcome.filled,
+      kept: outcome.kept,
+      ambiguous: outcome.ambiguous,
+      noMatch: outcome.noMatch,
+      conflict: outcome.conflict,
+      manualCount: outcome.manual.length,
+    });
+    await this.prisma.systemSetting.upsert({
+      where: { key: PERSON_MASTER_RECONCILE_STATE_KEY },
+      create: { key: PERSON_MASTER_RECONCILE_STATE_KEY, value, group: 'masterdata' },
+      update: { value },
+    });
   }
 
   /** 幂等写入核心（可直接喂 mono 推送的条目；只补空不覆盖，冲突进人工清单） */

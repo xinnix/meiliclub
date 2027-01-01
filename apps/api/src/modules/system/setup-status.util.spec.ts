@@ -34,12 +34,15 @@ function makeSnapshot(overrides: Partial<SetupPassiveSnapshot> = {}): SetupPassi
     superAdminCount: 1,
     dealerCount: 2,
     storesFromDealerCount: 2,
+    storeTotalCount: 2,
     wecomDeptCount: 2,
     employeeActiveCount: 5,
     employeeWithPhoneCount: 5,
     storeStaffCount: 3,
     storeStaffWithStoreCount: 3,
     storeStaffPairedCount: 3,
+    storeStaffWithPersonExtIdCount: 3,
+    storeStaffWithWecomUseridCount: 3,
     mappedDeptCount: 2,
     activeStoreCount: 2,
     preflight: {
@@ -106,6 +109,16 @@ function makeVal(overrides: Record<string, string> = {}) {
     WX_PAY_PUBLIC_KEY_ID: 'pubkey1',
     WX_PAY_PUBLIC_KEY_PEM: '-----BEGIN PUBLIC KEY-----\nabc\n-----END PUBLIC KEY-----',
     LLM_DEFAULT_CONFIG_ID: 'cfg1',
+    PERSON_MASTER_RECONCILE_STATE: JSON.stringify({
+      at: '2026-12-24T00:00:00.000Z',
+      ok: true,
+      scanned: 3,
+      filled: 3,
+      manualCount: 0,
+    }),
+    ORG_PROJECTION_APPLIED_REVISION: '42',
+    ORG_PROJECTION_APPLIED_AT: '2026-12-24T00:00:00.000Z',
+    ORG_PROJECTION_APPLIED_FULL: 'true',
     ...overrides,
   };
   return (key: string) => (values[key] ?? '').trim();
@@ -229,11 +242,17 @@ describe('evaluateSetupStatus DAG 锁定', () => {
     expect(stepOf(result, 'wecom.manual').locked).toBe(false);
   });
 
-  it('org_store 8 步线性 DAG：前一步未完成时后一步锁定并给出「需先完成」原因', () => {
+  it('org_store 11 步（9 必填线性链 + 2 应急可选）：前一步未完成时后一步锁定并给出「需先完成」原因', () => {
     const result = evaluate({
       snapshot: {
         dealerCount: 0,
         storesFromDealerCount: 0,
+        storeTotalCount: 0,
+        storeStaffCount: 0,
+        storeStaffWithStoreCount: 0,
+        storeStaffPairedCount: 0,
+        storeStaffWithPersonExtIdCount: 0,
+        storeStaffWithWecomUseridCount: 0,
       },
     });
     expect(stageOf(result, 'foundation').status).toBe('complete');
@@ -242,10 +261,18 @@ describe('evaluateSetupStatus DAG 锁定', () => {
     const org = stageOf(result, 'org_store');
     expect(org.locked).toBe(false);
     expect(org.status).toBe('blocked');
+    expect(org.steps.filter((s) => s.required)).toHaveLength(9);
+    expect(org.steps.filter((s) => !s.required && s.skippable)).toHaveLength(2);
     const dealers = stepOf(result, 'org.dealers');
     expect(dealers.locked).toBe(false);
     expect(dealers.status).toBe('blocked');
     expect(dealers.blockers.join('')).toContain('尚未同步');
+    const experts = stepOf(result, 'org.experts');
+    expect(experts.locked).toBe(true);
+    expect(experts.lockedBy).toEqual(['① 同步中台经销商与门店']);
+    const personMap = stepOf(result, 'org.person_map');
+    expect(personMap.locked).toBe(true);
+    expect(personMap.lockedBy).toEqual(['② 同步中台专家（美容师）']);
     const wecomOrg = stepOf(result, 'org.wecom_org');
     expect(wecomOrg.locked).toBe(true);
     expect(wecomOrg.lockedBy).toEqual(['① 同步中台经销商与门店']);
@@ -255,10 +282,10 @@ describe('evaluateSetupStatus DAG 锁定', () => {
     const mappingMissing = evaluate({ snapshot: { mappedDeptCount: 0 } });
     expect(stepOf(mappingMissing, 'org.dept_mapping').locked).toBe(false);
     expect(stepOf(mappingMissing, 'org.pairing').locked).toBe(true);
-    expect(stepOf(mappingMissing, 'org.pairing').lockedBy).toEqual(['⑤ 企微部门 ↔ 门店映射']);
+    expect(stepOf(mappingMissing, 'org.pairing').lockedBy).toEqual(['⑧ 企微部门 ↔ 门店映射']);
   });
 
-  it('org_store 阶段完成需 8 步全部就绪；仅部分就绪时 nextStep 指向第一处未完成', () => {
+  it('org_store 阶段完成需 9 个必填步骤全部就绪；仅部分就绪时 nextStep 指向第一处未完成', () => {
     const result = evaluate({
       snapshot: {
         mappedDeptCount: 0,
@@ -269,12 +296,128 @@ describe('evaluateSetupStatus DAG 锁定', () => {
     });
     const org = stageOf(result, 'org_store');
     expect(org.status).toBe('blocked');
-    // 映射缺失，但下游数据已存在（配对/活码/区域码）→ 7/8 就绪
-    expect(org.requiredDone).toBe(7);
-    expect(org.requiredTotal).toBe(8);
+    // 映射缺失，但下游数据已存在（配对/活码/区域码）→ 8/9 就绪
+    expect(org.requiredDone).toBe(8);
+    expect(org.requiredTotal).toBe(9);
     expect(stepOf(result, 'org.dept_mapping').status).toBe('blocked');
     expect(stepOf(result, 'org.pairing').locked).toBe(true);
     expect(result.nextStep?.key).toBe('org.dept_mapping');
+  });
+
+  it('初始化顺序：person_map 未对账阻断 → 回填后放行；org.projection 未全量阻断 → full=true 就绪', () => {
+    const noReconcile = evaluate({
+      settings: { PERSON_MASTER_RECONCILE_STATE: '' },
+    });
+    expect(stepOf(noReconcile, 'org.person_map').status).toBe('blocked');
+    expect(stepOf(noReconcile, 'org.person_map').blockers.join('')).toContain('人员主映射对账');
+    expect(stepOf(noReconcile, 'org.projection').locked).toBe(true);
+    expect(noReconcile.nextStep?.key).toBe('org.person_map');
+
+    const noProjection = evaluate({
+      settings: {
+        ORG_PROJECTION_APPLIED_REVISION: '',
+        ORG_PROJECTION_APPLIED_AT: '',
+        ORG_PROJECTION_APPLIED_FULL: '',
+      },
+    });
+    expect(stepOf(noProjection, 'org.projection').status).toBe('blocked');
+    expect(stepOf(noProjection, 'org.projection').blockers.join('')).toContain('org.projection');
+    expect(stepOf(noProjection, 'org.coverage').locked).toBe(true);
+    expect(noProjection.nextStep?.key).toBe('org.projection');
+
+    const halfProjection = evaluate({
+      settings: { ORG_PROJECTION_APPLIED_FULL: 'false' },
+    });
+    expect(stepOf(halfProjection, 'org.projection').status).toBe('blocked');
+    expect(stepOf(halfProjection, 'org.projection').blockers.join('')).toContain('full=true');
+
+    const ready = evaluate();
+    expect(stepOf(ready, 'org.person_map').status).toBe('ready');
+    expect(stepOf(ready, 'org.projection').status).toBe('ready');
+    expect(stepOf(ready, 'org.coverage').status).toBe('ready');
+    expect(stageOf(ready, 'org_store').status).toBe('complete');
+  });
+
+  it('org.coverage：门店 externalId / 美容师归属门店 / personExtId / wecomUserid 覆盖率低于 80% 逐项阻断', () => {
+    const low = deriveStepPassive(
+      'org.coverage',
+      makeSnapshot({
+        storeTotalCount: 10,
+        storesFromDealerCount: 5,
+        storeStaffCount: 10,
+        storeStaffWithStoreCount: 10,
+        storeStaffWithPersonExtIdCount: 4,
+        storeStaffWithWecomUseridCount: 10,
+      }),
+      makeVal(),
+    );
+    expect(low.ready).toBe(false);
+    const text = low.blockers.join('。');
+    expect(text).toContain('门店 externalId 覆盖率 50%');
+    expect(text).toContain('personExtId 回填率 40%');
+    expect(text).not.toContain('wecomUserid 回填率');
+    expect(low.metrics.storeExternalIdCoveragePct).toBe(50);
+    expect(low.metrics.personExtIdRatePct).toBe(40);
+
+    const empty = deriveStepPassive(
+      'org.coverage',
+      makeSnapshot({
+        storeTotalCount: 0,
+        storesFromDealerCount: 0,
+        storeStaffCount: 0,
+        storeStaffWithStoreCount: 0,
+        storeStaffWithPersonExtIdCount: 0,
+        storeStaffWithWecomUseridCount: 0,
+      }),
+      makeVal(),
+    );
+    expect(empty.ready).toBe(false);
+    expect(empty.blockers.join('')).toContain('尚无门店数据');
+    expect(empty.blockers.join('')).toContain('尚无美容师数据');
+  });
+
+  it('org.person_map 人工清单/超时仅告警不阻断；org.projection 超时仅告警', () => {
+    const manual = deriveStepPassive(
+      'org.person_map',
+      makeSnapshot(),
+      makeVal({
+        PERSON_MASTER_RECONCILE_STATE: JSON.stringify({
+          at: new Date().toISOString(),
+          ok: true,
+          scanned: 3,
+          filled: 1,
+          manualCount: 2,
+        }),
+      }),
+    );
+    expect(manual.ready).toBe(true);
+    expect(manual.warnings.join('')).toContain('2 条人工清单');
+
+    const notOk = deriveStepPassive(
+      'org.person_map',
+      makeSnapshot(),
+      makeVal({
+        PERSON_MASTER_RECONCILE_STATE: JSON.stringify({
+          at: new Date().toISOString(),
+          ok: false,
+          skippedReason: 'mono 接口 404 未上线',
+        }),
+      }),
+    );
+    expect(notOk.ready).toBe(false);
+    expect(notOk.blockers.join('')).toContain('未上线');
+
+    const staleProjection = deriveStepPassive(
+      'org.projection',
+      makeSnapshot(),
+      makeVal({
+        ORG_PROJECTION_APPLIED_REVISION: '42',
+        ORG_PROJECTION_APPLIED_AT: '2020-01-01T00:00:00.000Z',
+        ORG_PROJECTION_APPLIED_FULL: 'true',
+      }),
+    );
+    expect(staleProjection.ready).toBe(true);
+    expect(staleProjection.warnings.join('')).toContain('超过 7 天');
   });
 });
 
@@ -841,12 +984,15 @@ describe('步骤定义与派生覆盖', () => {
       superAdminCount: 0,
       dealerCount: 0,
       storesFromDealerCount: 0,
+      storeTotalCount: 0,
       wecomDeptCount: 0,
       employeeActiveCount: 0,
       employeeWithPhoneCount: 0,
       storeStaffCount: 0,
       storeStaffWithStoreCount: 0,
       storeStaffPairedCount: 0,
+      storeStaffWithPersonExtIdCount: 0,
+      storeStaffWithWecomUseridCount: 0,
       mappedDeptCount: 0,
       activeStoreCount: 0,
       preflight: null,

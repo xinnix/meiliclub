@@ -12,11 +12,13 @@ import {
   Statistic,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { PartitionOutlined, ReloadOutlined, SearchOutlined, SyncOutlined } from '@ant-design/icons';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
+import { useMasterDataModes } from '../../../shared/hooks/useMasterDataModes';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 
 /**
@@ -129,6 +131,8 @@ function collectExpandableKeys(tree: MappingTreeNode[]): number[] {
 }
 
 export function WecomDeptMappingPage() {
+  const { modes } = useMasterDataModes();
+  const orgMono = modes.domains.ORG_PERSON === 'MONO';
   const { message } = AntApp.useApp();
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<MappingRow[]>([]);
@@ -192,6 +196,7 @@ export function WecomDeptMappingPage() {
   }, [rows]);
 
   const handleSync = async () => {
+    if (orgMono) return;
     setSyncing(true);
     try {
       const result = await getTrpcClient().employee.syncFromWecom.mutate({});
@@ -316,9 +321,24 @@ export function WecomDeptMappingPage() {
         title="企微部门映射"
         extra={
           <Space>
-            <Button icon={<SyncOutlined />} loading={syncing} onClick={() => void handleSync()}>
-              从企微同步部门
-            </Button>
+            <Tooltip
+              title={
+                orgMono
+                  ? '主数据托管模式为 MONO（员工/美容师域）：请到 Mono 维护；仅超级管理员可在「系统设置 → 主数据托管模式」切回 LOCAL 后应急同步'
+                  : undefined
+              }
+            >
+              <span>
+                <Button
+                  icon={<SyncOutlined />}
+                  loading={syncing}
+                  disabled={orgMono}
+                  onClick={() => void handleSync()}
+                >
+                  从企微同步部门
+                </Button>
+              </span>
+            </Tooltip>
             <Button icon={<ReloadOutlined />} onClick={() => void load()}>
               刷新
             </Button>
@@ -330,7 +350,11 @@ export function WecomDeptMappingPage() {
           showIcon
           style={{ marginBottom: 16 }}
           message="员工/组织主数据已由 Mono 统一推送，本页仅应急保留"
-          description="日常组织与人员主数据以 Mono 推送的 org.projection 为准；企微每日自动同步默认关闭（平台参数 WECOM_ORG_SYNC_ENABLED），「从企微同步部门」按钮仅用于应急兼容与人工补跑。"
+          description={`日常组织与人员主数据以 Mono 推送的 org.projection 为准；企微每日自动同步默认关闭（平台参数 WECOM_ORG_SYNC_ENABLED），「从企微同步部门」按钮仅用于应急兼容与人工补跑。${
+            orgMono
+              ? '当前员工/美容师域为 MONO 只读托管，「从企微同步部门」已禁用；部门 ↔ 门店绑定/解绑仍为本地运营配置，可正常使用。'
+              : ''
+          }`}
         />
         <Alert
           type="info"

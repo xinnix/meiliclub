@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { Prisma } from '@meiliclub/database';
 import type { OrgProjectionPayload } from '@meiliclub/shared';
 import {
+  ORG_PROJECTION_APPLIED_AT_KEY,
+  ORG_PROJECTION_APPLIED_FULL_KEY,
+  ORG_PROJECTION_APPLIED_REVISION_KEY,
+} from '@meiliclub/shared';
+import {
   ORG_PROJECTION_REVISION_KEY,
   OrgProjectionService,
   compareOrgProjectionRevisions,
@@ -195,6 +200,11 @@ describe('OrgProjectionService（mono org.projection 投影消费）', () => {
       isActive: true,
     });
     expect(prisma._settings.get(ORG_PROJECTION_REVISION_KEY).value).toBe('20261231-001');
+    expect(prisma._settings.get(ORG_PROJECTION_APPLIED_REVISION_KEY).value).toBe('20261231-001');
+    expect(prisma._settings.get(ORG_PROJECTION_APPLIED_FULL_KEY).value).toBe('false');
+    expect(new Date(prisma._settings.get(ORG_PROJECTION_APPLIED_AT_KEY).value).toString()).not.toBe(
+      'Invalid Date',
+    );
   });
 
   it('命中员工 → 只更新 mono 管辖字段，绝不覆盖本地顾问属性', async () => {

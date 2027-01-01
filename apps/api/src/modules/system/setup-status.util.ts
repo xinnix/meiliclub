@@ -1,5 +1,13 @@
 import {
   LlmSceneKeyLabels,
+  MASTER_DATA_COVERAGE_WARN_THRESHOLD,
+  MASTER_DATA_PROJECTION_STALE_DAYS,
+  MASTER_DATA_RECONCILE_STALE_HOURS,
+  ORG_PROJECTION_APPLIED_AT_KEY,
+  ORG_PROJECTION_APPLIED_FULL_KEY,
+  ORG_PROJECTION_APPLIED_REVISION_KEY,
+  PERSON_MASTER_RECONCILE_STATE_KEY,
+  parsePersonMasterReconcileState,
   SETUP_CORE_STAGE_TOTAL,
   SETUP_PHONE_COVERAGE_THRESHOLD,
   SETUP_STAGES,
@@ -42,12 +50,15 @@ export interface SetupPassiveSnapshot {
   superAdminCount: number;
   dealerCount: number;
   storesFromDealerCount: number;
+  storeTotalCount: number;
   wecomDeptCount: number;
   employeeActiveCount: number;
   employeeWithPhoneCount: number;
   storeStaffCount: number;
   storeStaffWithStoreCount: number;
   storeStaffPairedCount: number;
+  storeStaffWithPersonExtIdCount: number;
+  storeStaffWithWecomUseridCount: number;
   mappedDeptCount: number;
   activeStoreCount: number;
   preflight: StoreBatchPreflight | null;
@@ -144,12 +155,15 @@ export async function loadSetupSnapshot(deps: SetupSnapshotDeps): Promise<SetupP
   const [
     dealerCount,
     storesFromDealerCount,
+    storeTotalCount,
     wecomDeptCount,
     employeeActiveCount,
     employeeWithPhoneCount,
     storeStaffCount,
     storeStaffWithStoreCount,
     storeStaffPairedCount,
+    storeStaffWithPersonExtIdCount,
+    storeStaffWithWecomUseridCount,
     mappedDeptCount,
     activeStoreCount,
     activeAreaCodeCount,
@@ -171,6 +185,7 @@ export async function loadSetupSnapshot(deps: SetupSnapshotDeps): Promise<SetupP
   ] = await Promise.all([
     safe(prisma.dealer.count(), 0),
     safe(prisma.store.count({ where: { deletedAt: null, externalId: { not: null } } }), 0),
+    safe(prisma.store.count({ where: { deletedAt: null } }), 0),
     safe(prisma.wecomDepartment.count(), 0),
     safe(prisma.employee.count({ where: { isActive: true } }), 0),
     safe(
@@ -182,6 +197,13 @@ export async function loadSetupSnapshot(deps: SetupSnapshotDeps): Promise<SetupP
     safe(prisma.storeStaff.count(), 0),
     safe(prisma.storeStaff.count({ where: { storeId: { not: null } } }), 0),
     safe(prisma.storeStaff.count({ where: { employeeId: { not: null } } }), 0),
+    safe(prisma.storeStaff.count({ where: { personExtId: { not: null } } }), 0),
+    safe(
+      prisma.storeStaff.count({
+        where: { wecomUserid: { not: null }, NOT: { wecomUserid: '' } },
+      }),
+      0,
+    ),
     safe(prisma.wecomDepartment.count({ where: { storeId: { not: null } } }), 0),
     safe(prisma.store.count({ where: { deletedAt: null, status: 'ACTIVE' } }), 0),
     safe(prisma.areaCode.count({ where: { status: 'ACTIVE' } }), 0),
@@ -269,12 +291,15 @@ export async function loadSetupSnapshot(deps: SetupSnapshotDeps): Promise<SetupP
     superAdminCount,
     dealerCount,
     storesFromDealerCount,
+    storeTotalCount,
     wecomDeptCount,
     employeeActiveCount,
     employeeWithPhoneCount,
     storeStaffCount,
     storeStaffWithStoreCount,
     storeStaffPairedCount,
+    storeStaffWithPersonExtIdCount,
+    storeStaffWithWecomUseridCount,
     mappedDeptCount,
     activeStoreCount,
     preflight: preflightResult.preflight,
@@ -656,6 +681,133 @@ export function deriveStepPassive(
       }
       return ok(metrics);
     }
+    case 'org.person_map': {
+      const state = parsePersonMasterReconcileState(val(PERSON_MASTER_RECONCILE_STATE_KEY));
+      const metrics = {
+        reconcileAt: state?.at ?? null,
+        scanned: state?.scanned ?? 0,
+        filled: state?.filled ?? 0,
+        manualCount: state?.manualCount ?? 0,
+        conflict: state?.conflict ?? 0,
+      };
+      if (!state) {
+        return no(
+          [
+            '尚未执行人员主映射对账（person_map）：点击「人员主档对账」或调用 itemcode.reconcilePersonMaster',
+          ],
+          metrics,
+        );
+      }
+      if (!state.ok) {
+        return no([`最近一次人员主映射对账未成功：${state.skippedReason ?? '未知原因'}`], metrics);
+      }
+      const warnings: string[] = [];
+      const manualCount = state.manualCount ?? 0;
+      if (manualCount > 0) {
+        warnings.push(
+          `对账结果有 ${manualCount} 条人工清单（多命中/无命中/冲突）：请到「系统设置 → 一物一码同步状态」人工核对`,
+        );
+      }
+      const atMs = new Date(state.at).getTime();
+      if (!Number.isNaN(atMs) && Date.now() - atMs > MASTER_DATA_RECONCILE_STALE_HOURS * 3600_000) {
+        warnings.push(
+          `最近对账时间 ${state.at} 已超过 ${MASTER_DATA_RECONCILE_STALE_HOURS} 小时：建议重新执行对账`,
+        );
+      }
+      return { ready: true, metrics, blockers: [], warnings };
+    }
+    case 'org.projection': {
+      const revision = val(ORG_PROJECTION_APPLIED_REVISION_KEY);
+      const appliedAt = val(ORG_PROJECTION_APPLIED_AT_KEY) || null;
+      const appliedFullRaw = val(ORG_PROJECTION_APPLIED_FULL_KEY);
+      const appliedFull = appliedFullRaw === '' ? null : appliedFullRaw === 'true';
+      const metrics = { revision: revision || null, appliedAt, full: appliedFull };
+      if (!revision) {
+        return no(
+          [
+            '尚未收到 Mono org.projection 投影：请确认 Mono 已开启组织人员投影推送，并等待首次全量（full=true）',
+          ],
+          metrics,
+        );
+      }
+      if (appliedFull !== true) {
+        return no(
+          [`已应用 org.projection revision=${revision}，但尚未收到 full=true 的首次全量投影`],
+          metrics,
+        );
+      }
+      const warnings: string[] = [];
+      const appliedMs = appliedAt ? new Date(appliedAt).getTime() : NaN;
+      if (
+        !Number.isNaN(appliedMs) &&
+        Date.now() - appliedMs > MASTER_DATA_PROJECTION_STALE_DAYS * 86400_000
+      ) {
+        warnings.push(
+          `最近一次 org.projection 到达于 ${appliedAt}，已超过 ${MASTER_DATA_PROJECTION_STALE_DAYS} 天：请确认 Mono 推送管道仍在运行`,
+        );
+      }
+      return { ready: true, metrics, blockers: [], warnings };
+    }
+    case 'org.coverage': {
+      const storeTotal = snapshot.storeTotalCount;
+      const storeWithExternalId = snapshot.storesFromDealerCount;
+      const staffTotal = snapshot.storeStaffCount;
+      const staffWithStore = snapshot.storeStaffWithStoreCount;
+      const staffWithPersonExtId = snapshot.storeStaffWithPersonExtIdCount;
+      const staffWithWecomUserid = snapshot.storeStaffWithWecomUseridCount;
+      const ratio = (num: number, den: number) => (den > 0 ? num / den : 0);
+      const coverage = {
+        storeExternalIdCoverage: ratio(storeWithExternalId, storeTotal),
+        storeStaffStoreRate: ratio(staffWithStore, staffTotal),
+        personExtIdRate: ratio(staffWithPersonExtId, staffTotal),
+        wecomUseridRate: ratio(staffWithWecomUserid, staffTotal),
+      };
+      const pct = (v: number) => Math.round(v * 100);
+      const metrics = {
+        storeTotalCount: storeTotal,
+        storesFromDealerCount: storeWithExternalId,
+        storeStaffCount: staffTotal,
+        storeStaffWithStoreCount: staffWithStore,
+        storeStaffWithPersonExtIdCount: staffWithPersonExtId,
+        storeStaffWithWecomUseridCount: staffWithWecomUserid,
+        storeExternalIdCoveragePct: pct(coverage.storeExternalIdCoverage),
+        storeStaffStoreRatePct: pct(coverage.storeStaffStoreRate),
+        personExtIdRatePct: pct(coverage.personExtIdRate),
+        wecomUseridRatePct: pct(coverage.wecomUseridRate),
+        thresholdPct: pct(MASTER_DATA_COVERAGE_WARN_THRESHOLD),
+      };
+      const blockers: string[] = [];
+      const threshold = MASTER_DATA_COVERAGE_WARN_THRESHOLD;
+      const thresholdPct = pct(threshold);
+      if (storeTotal === 0) {
+        blockers.push('尚无门店数据：请先完成第①步同步中台经销商与门店');
+      } else if (coverage.storeExternalIdCoverage < threshold) {
+        blockers.push(
+          `门店 externalId 覆盖率 ${pct(coverage.storeExternalIdCoverage)}%（${storeWithExternalId}/${storeTotal}），低于 ${thresholdPct}%：多为本地手工门店，请确认是否已全量同步中台字典`,
+        );
+      }
+      if (staffTotal === 0) {
+        blockers.push('尚无美容师数据：请先完成第②步同步中台专家');
+      } else {
+        if (coverage.storeStaffStoreRate < threshold) {
+          blockers.push(
+            `美容师归属门店率 ${pct(coverage.storeStaffStoreRate)}%（${staffWithStore}/${staffTotal}），低于 ${thresholdPct}%`,
+          );
+        }
+        if (coverage.personExtIdRate < threshold) {
+          blockers.push(
+            `美容师 personExtId 回填率 ${pct(coverage.personExtIdRate)}%（${staffWithPersonExtId}/${staffTotal}），低于 ${thresholdPct}%：请先执行第③步人员主映射对账`,
+          );
+        }
+        if (coverage.wecomUseridRate < threshold) {
+          blockers.push(
+            `美容师 wecomUserid 回填率 ${pct(coverage.wecomUseridRate)}%（${staffWithWecomUserid}/${staffTotal}），低于 ${thresholdPct}%`,
+          );
+        }
+      }
+      if (blockers.length > 0) return no(blockers, metrics);
+      return ok(metrics);
+    }
     case 'org.wecom_org': {
       const metrics = {
         wecomDeptCount: snapshot.wecomDeptCount,
@@ -679,7 +831,13 @@ export function deriveStepPassive(
         coveragePct,
         thresholdPct: Math.round(SETUP_PHONE_COVERAGE_THRESHOLD * 100),
       };
-      if (active === 0) return no(['尚无在职员工：请先完成第②步同步企微组织与员工'], metrics);
+      if (active === 0)
+        return no(
+          [
+            '尚无在职员工：请携带 Mono org.projection 投影（第④步）或应急执行第⑥步「同步企微组织与员工」',
+          ],
+          metrics,
+        );
       if (coverage < SETUP_PHONE_COVERAGE_THRESHOLD) {
         return no(
           [
@@ -715,7 +873,12 @@ export function deriveStepPassive(
         mappedDeptCount: snapshot.mappedDeptCount,
       };
       if (snapshot.wecomDeptCount === 0) {
-        return no(['尚无企微部门：请先完成第②步同步企微组织与员工'], metrics);
+        return no(
+          [
+            '尚无企微部门：请确认 Mono org.projection 已投影部门，或应急执行第⑥步「同步企微组织与员工」',
+          ],
+          metrics,
+        );
       }
       if (snapshot.mappedDeptCount === 0) {
         return no(['尚未做企微部门 ↔ 门店映射：点击「去配置映射」'], metrics);
@@ -728,7 +891,7 @@ export function deriveStepPassive(
         storeStaffPairedCount: snapshot.storeStaffPairedCount,
       };
       if (snapshot.storeStaffCount === 0) {
-        return no(['尚无中台美容师：请先完成第④步同步中台专家'], metrics);
+        return no(['尚无中台美容师：请先完成第②步同步中台专家'], metrics);
       }
       if (snapshot.storeStaffPairedCount === 0) {
         return no(['尚未配对任何美容师：点击「自动配对」或到「美容师配对」页手工指认'], metrics);
@@ -772,7 +935,7 @@ export function deriveStepPassive(
           `有 ${noMapping.length} 家门店未映射企微部门且无配对员工（如 ${noMapping
             .slice(0, 3)
             .map((m) => m.storeName)
-            .join('、')}）：请先完成第⑤步部门映射或第⑥步配对`,
+            .join('、')}）：请先完成第⑧步部门映射或第⑨步配对`,
         );
       }
       if (mappedNoEmp.length > 0) {

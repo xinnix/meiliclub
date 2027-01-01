@@ -103,6 +103,30 @@ export const STEP_SYNC_ACTIONS: Record<string, SetupSyncAction[]> = {
         ),
     },
   ],
+  'org.person_map': [
+    {
+      key: 'reconcile-person-master',
+      label: '人员主映射对账（person_map）',
+      description:
+        '调用 itemcode.reconcilePersonMaster()，用 mono 人员主档主键 personExtId 只补空不覆盖地回填 StoreStaff / StaffAccount / Employee；多命中/无命中/冲突进人工清单。需凭据已勾选 query:person_map scope。',
+      permission: 'itemcode:update',
+      run: async (trpc) => {
+        const res = (await trpc.itemcode.reconcilePersonMaster.mutate()) as {
+          skippedReason?: string;
+          scanned?: number;
+          filled?: number;
+          manual?: unknown[];
+        };
+        if (res?.skippedReason) return { ok: false, message: `未对账：${res.skippedReason}` };
+        return {
+          ok: true,
+          message: `对账完成：扫描 ${res?.scanned ?? 0}，补空 ${res?.filled ?? 0}，人工清单 ${
+            res?.manual?.length ?? 0
+          } 条`,
+        };
+      },
+    },
+  ],
   'org.pairing': [
     {
       key: 'auto-pair',
