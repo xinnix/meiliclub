@@ -14,6 +14,17 @@ describe('settings-catalog 企微组织同步根配置', () => {
   });
 });
 
+describe('settings-catalog 企微组织同步应急开关', () => {
+  it('WECOM_ORG_SYNC_ENABLED 登记于 wecom 组：boolean、默认 false、可选', () => {
+    const wecom = SETTING_GROUPS.find((g) => g.key === 'wecom')!;
+    const field = wecom.fields.find((f) => f.key === 'WECOM_ORG_SYNC_ENABLED')!;
+    expect(field).toBeDefined();
+    expect(field.type).toBe('boolean');
+    expect(field.defaultValue).toBe('false');
+    expect(field.optional).toBe(true);
+  });
+});
+
 describe('settings-catalog 体检与提示元数据（Batch 0 排雷）', () => {
   const groupOf = (key: string) => SETTING_GROUPS.find((g) => g.key === key)!;
   const fieldOf = (groupKey: string, fieldKey: string) =>

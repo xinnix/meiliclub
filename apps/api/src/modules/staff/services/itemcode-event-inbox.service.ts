@@ -4,11 +4,14 @@ import { z } from 'zod';
 import {
   getEventTypeDef,
   normalizeItemcodePayload,
+  ORG_PROJECTION_EVENT_TYPE,
+  OrgProjectionPayloadSchema,
   OUTBOX_EVENT_TYPES,
   type ItemcodeEventPayload,
   type ItemcodeInboundEvent,
 } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { OrgProjectionService } from './org-projection.service';
 import { StaffPointsChangedPayloadSchema, StaffPointsService } from './staff-points.service';
 import { StaffTaskRulesService } from './staff-task-rules.service';
 import { StaffSessionService } from './staff-session.service';
@@ -50,6 +53,7 @@ export class ItemcodeEventInboxService {
     private readonly rules: StaffTaskRulesService,
     private readonly session: StaffSessionService,
     private readonly points: StaffPointsService,
+    private readonly orgProjection: OrgProjectionService,
   ) {}
 
   async receive(event: ItemcodeInboundEvent): Promise<InboxResult> {
@@ -227,6 +231,42 @@ export class ItemcodeEventInboxService {
         });
         this.logger.error(`员工积分事件入账失败 eventId=${event.eventId}: ${message}`);
         throw err; // 500 → 中台退避重发（入账按 credentialId 幂等，可重入）
+      }
+    }
+
+    // P1 组织人员主数据投影（mono 唯一真理源）：employees 投影 upsert + 美容师同步 + 配对直连，
+    // 不走规则表。revision 幂等由 OrgProjectionService 处理；载荷不合规进死信。
+    if (event.type === ORG_PROJECTION_EVENT_TYPE) {
+      const parsedProjection = OrgProjectionPayloadSchema.safeParse(parsedPayload.data);
+      if (!parsedProjection.success) {
+        const issue = parsedProjection.error.issues[0];
+        return this.deadLetter(
+          event,
+          `org.projection 载荷不符合契约：${issue?.path.join('.') ?? 'payload'} ${issue?.message ?? 'unknown'}`,
+          rowId,
+        );
+      }
+      try {
+        const applied = await this.orgProjection.applyProjection(parsedProjection.data);
+        await this.prisma.itemcodeEvent.update({
+          where: { id: rowId },
+          data: { status: 'PROCESSED', processedAt: new Date() },
+        });
+        const outcome = applied.skipped
+          ? `ORG_PROJECTION_SKIPPED:${applied.skipped}`
+          : 'ORG_PROJECTION_APPLIED';
+        this.logger.log(
+          `itemcode 事件处理完成: eventId=${event.eventId} type=${event.type} → ${outcome}`,
+        );
+        return { status: 'processed', outcome };
+      } catch (err) {
+        const message = (err as Error).message;
+        await this.prisma.itemcodeEvent.update({
+          where: { id: rowId },
+          data: { status: 'FAILED', processError: message.slice(0, 1000) },
+        });
+        this.logger.error(`org.projection 处理失败 eventId=${event.eventId}: ${message}`);
+        throw err; // 500 → 中台退避重发（按 revision 幂等，可重入）
       }
     }
 

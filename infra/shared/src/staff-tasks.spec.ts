@@ -42,7 +42,8 @@ describe('D1 事件目录登记（陷阱 2：未登记静默丢弃）', () => {
     expect(new Set(pairs).size).toBe(pairs.length);
     const eventTypes: readonly string[] = STAFF_TASK_RULE_DEFS.map((d) => d.eventType);
     // 收件箱直处理、不建规则：staff.deactivated（停用）/ staff.points_changed（D5-A 员工积分入账）
-    const DIRECT_PROCESSED = ['staff.deactivated', 'staff.points_changed'];
+    // / org.projection（P1 组织人员主数据投影）
+    const DIRECT_PROCESSED = ['staff.deactivated', 'staff.points_changed', 'org.projection'];
     for (const t of [...STAFF_LOCAL_RULE_EVENTS, ...ITEMCODE_EVENT_TYPES]) {
       if (DIRECT_PROCESSED.includes(t)) continue;
       expect(eventTypes).toContain(t);

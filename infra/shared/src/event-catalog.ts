@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ITEMCODE_EVENT_TYPES, ItemcodeEventPayloadSchema } from './staff-tasks.js';
+import { ORG_PROJECTION_EVENT_TYPE, OrgProjectionPayloadSchema } from './org-projection.js';
 
 // ============================================
 // 统一事件流目录（Event Catalog）—— 前后端共享的事件类型 SSOT
@@ -442,14 +443,20 @@ const defs: EventTypeDef[] = [
   ...ITEMCODE_EVENT_TYPES.map(
     (type): EventTypeDef => ({
       type,
-      category: type.includes('stock.warning')
-        ? 'risk'
-        : type.startsWith('staff.')
+      category:
+        type === ORG_PROJECTION_EVENT_TYPE
           ? 'lifecycle'
-          : 'trade',
+          : type.includes('stock.warning')
+            ? 'risk'
+            : type.startsWith('staff.')
+              ? 'lifecycle'
+              : 'trade',
       source: 'itemcode',
       description: `一物一码入站事件 ${type}（收件箱幂等 → 登记式规则建/关任务）`,
-      payloadSchema: ItemcodeEventPayloadSchema,
+      payloadSchema:
+        type === ORG_PROJECTION_EVENT_TYPE
+          ? OrgProjectionPayloadSchema
+          : ItemcodeEventPayloadSchema,
     }),
   ),
   // ─── 商城本地任务规则事件（M3-R）───

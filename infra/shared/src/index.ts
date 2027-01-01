@@ -4520,6 +4520,14 @@ export type {
 // ─── 一物一码入站事件真实载荷样本（M3-P0：夹具换真，与 mono open_mall_contract 同步维护）───
 export { ITEMCODE_EVENT_PAYLOAD_EXAMPLES } from './itemcode-payload-examples.js';
 
+// ─── 组织人员主数据投影（P1：mono → 商城 org.projection 契约）───
+export {
+  ORG_PROJECTION_EVENT_TYPE,
+  OrgProjectionMemberSchema,
+  OrgProjectionPayloadSchema,
+} from './org-projection.js';
+export type { OrgProjectionMember, OrgProjectionPayload } from './org-projection.js';
+
 // ─── 统一事件流目录（vision §4.3 / backlog V2 #1）───────────────────────────
 export {
   EVENT_CATEGORIES,

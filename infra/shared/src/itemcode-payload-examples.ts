@@ -172,4 +172,28 @@ export const ITEMCODE_EVENT_PAYLOAD_EXAMPLES: Record<string, Record<string, unkn
     dealerExternalId: 88,
     dealerPath: [88],
   },
+  // ─── 组织人员主数据投影（P1；mono 复用 open_notify_outbox 投递）───
+  [OUTBOX_EVENT_TYPES.ORG_PROJECTION]: {
+    revision: '20261231-001',
+    generatedAt: '2026-12-31T03:30:00.000Z',
+    full: false,
+    members: [
+      {
+        personExtId: 501,
+        name: '王小丽',
+        phone: '13800000001',
+        wecomUserid: 'wangxl',
+        title: '资深美容师',
+        roles: ['expert'],
+        status: 1,
+        expertExtIds: [301],
+        guideExtIds: [],
+        staffExtIds: [12],
+        baseUserIds: [8801],
+        storeExternalIds: [88],
+        dealerExternalIds: [88],
+        wecomDeptIds: ['2'],
+      },
+    ],
+  },
 };

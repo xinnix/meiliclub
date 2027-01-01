@@ -169,6 +169,8 @@ export const ITEMCODE_EVENT_TYPES = [
   OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED,
   // D5-A 员工积分（收件箱直处理入账，不进规则登记表）
   OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED,
+  // 组织人员主数据投影（收件箱直处理 upsert，不进规则登记表）
+  OUTBOX_EVENT_TYPES.ORG_PROJECTION,
 ] as const;
 export const ItemcodeEventTypeSchema = z.enum(ITEMCODE_EVENT_TYPES);
 export type ItemcodeEventType = (typeof ITEMCODE_EVENT_TYPES)[number];
@@ -218,7 +220,9 @@ export const STAFF_TASK_RULE_EVENT_TYPES = [
   ...STAFF_LOCAL_RULE_EVENTS,
   ...ITEMCODE_EVENT_TYPES.filter(
     (t) =>
-      t !== OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED && t !== OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED,
+      t !== OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED &&
+      t !== OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED &&
+      t !== OUTBOX_EVENT_TYPES.ORG_PROJECTION,
   ),
 ] as const;
 export type StaffTaskRuleEventType = (typeof STAFF_TASK_RULE_EVENT_TYPES)[number];
@@ -586,6 +590,11 @@ export const ItemcodeEventPayloadSchema = z.looseObject({
   sourceType: z.enum(['CLAIM', 'VERIFY', 'ACTIVATE', 'RETURN']).optional(),
   /** 来源单据 id（挂起记录 / 退货单 / CLAIM 即流水行 id） */
   sourceId: z.string().optional(),
+  // ─── org.projection 组织人员主数据投影（P1；细校验见 OrgProjectionPayloadSchema）───
+  revision: z.string().optional(),
+  generatedAt: z.string().optional(),
+  full: z.boolean().optional(),
+  members: z.array(z.unknown()).optional(),
   // ─── 商城本地规则事件族（order.shipped / behavior.skin_test_completed）───
   orderId: z.string().optional(),
   orderNo: z.string().optional(),
@@ -642,6 +651,30 @@ export function normalizeItemcodePayload(payload: unknown): Record<string, unkno
   }
   if (Array.isArray(out.expertExtIds)) {
     out.expertExtIds = out.expertExtIds.map(toNumericId);
+  }
+  // org.projection 成员嵌套的外部数字 id 同样归一化（容忍字符串数字形态）
+  const ORG_MEMBER_NUMERIC_KEYS = [
+    'personExtId',
+    'expertExtIds',
+    'guideExtIds',
+    'staffExtIds',
+    'baseUserIds',
+    'storeExternalIds',
+    'dealerExternalIds',
+  ] as const;
+  if (Array.isArray(out.members)) {
+    out.members = out.members.map((raw) => {
+      if (typeof raw !== 'object' || raw === null) return raw;
+      const member = { ...(raw as Record<string, unknown>) };
+      for (const key of ORG_MEMBER_NUMERIC_KEYS) {
+        if (Array.isArray(member[key])) {
+          member[key] = (member[key] as unknown[]).map(toNumericId);
+        } else if (member[key] !== undefined) {
+          member[key] = toNumericId(member[key]);
+        }
+      }
+      return member;
+    });
   }
   return out;
 }

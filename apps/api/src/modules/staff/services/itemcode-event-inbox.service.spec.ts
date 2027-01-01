@@ -40,15 +40,25 @@ function setup() {
   const points: any = { creditFromEvent: vi.fn(async () => ({ status: 'credited' })) };
   const storeStaff = { updateMany: vi.fn(async () => ({ count: 1 })) };
   const employee = { updateMany: vi.fn(async () => ({ count: 1 })) };
+  const orgProjection = {
+    applyProjection: vi.fn(async (..._args: any[]) => ({
+      revision: '20261231-001',
+      full: false,
+      employees: { created: 0, updated: 0, deactivated: 0 },
+      storeStaff: { updated: 0, deactivated: 0, paired: 0, notFound: 0 },
+      conflicts: [],
+    })),
+  };
   const prisma: any = { itemcodeEvent, storeStaff, employee };
   return {
-    service: new ItemcodeEventInboxService(prisma, rules, session, points),
+    service: new ItemcodeEventInboxService(prisma, rules, session, points, orgProjection as any),
     itemcodeEvent,
     storeStaff,
     employee,
     rules,
     session,
     points,
+    orgProjection,
     rows,
   };
 }
@@ -218,6 +228,78 @@ describe('ItemcodeEventInboxService（D5-A staff.points_changed 直处理）', (
     ).rejects.toThrow('db down');
     expect(rows[0]).toMatchObject({ status: 'FAILED' });
     expect(rows[0].processError).toContain('db down');
+  });
+});
+
+describe('ItemcodeEventInboxService（P1 org.projection 直处理）', () => {
+  it('合法投影事件 → orgProjection.applyProjection → PROCESSED，不进规则引擎', async () => {
+    const { service, rules, points, orgProjection, rows } = setup();
+    const payload = ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.ORG_PROJECTION];
+    const out = await service.receive(
+      event({ eventId: 'evt_org_1', type: OUTBOX_EVENT_TYPES.ORG_PROJECTION, payload }) as never,
+    );
+    expect(out).toMatchObject({ status: 'processed', outcome: 'ORG_PROJECTION_APPLIED' });
+    expect(orgProjection.applyProjection).toHaveBeenCalledTimes(1);
+    expect(orgProjection.applyProjection.mock.calls[0][0]).toMatchObject({
+      revision: '20261231-001',
+      full: false,
+    });
+    expect(rules.process).not.toHaveBeenCalled();
+    expect(points.creditFromEvent).not.toHaveBeenCalled();
+    expect(rows[0]).toMatchObject({ status: 'PROCESSED' });
+  });
+
+  it('旧 revision 跳过 → PROCESSED + ORG_PROJECTION_SKIPPED', async () => {
+    const { service, orgProjection } = setup();
+    orgProjection.applyProjection.mockResolvedValueOnce({
+      revision: '20261231-001',
+      skipped: 'STALE_REVISION',
+      full: false,
+      employees: { created: 0, updated: 0, deactivated: 0 },
+      storeStaff: { updated: 0, deactivated: 0, paired: 0, notFound: 0 },
+      conflicts: [],
+    } as any);
+    const out = await service.receive(
+      event({
+        eventId: 'evt_org_2',
+        type: OUTBOX_EVENT_TYPES.ORG_PROJECTION,
+        payload: ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.ORG_PROJECTION],
+      }) as never,
+    );
+    expect(out).toMatchObject({
+      status: 'processed',
+      outcome: 'ORG_PROJECTION_SKIPPED:STALE_REVISION',
+    });
+  });
+
+  it('载荷不符合契约（缺 revision）→ 死信终态，不调用服务', async () => {
+    const { service, orgProjection, rows } = setup();
+    const out = await service.receive(
+      event({
+        eventId: 'evt_org_bad',
+        type: OUTBOX_EVENT_TYPES.ORG_PROJECTION,
+        payload: { generatedAt: '2026-12-31T00:00:00Z', full: false, members: [] },
+      }) as never,
+    );
+    expect(out.status).toBe('dead_letter');
+    expect(orgProjection.applyProjection).not.toHaveBeenCalled();
+    expect(rows[0]).toMatchObject({ status: 'DEAD_LETTER' });
+    expect(rows[0].processError).toContain('载荷不符合契约');
+  });
+
+  it('处理抛错 → FAILED + 抛出（触发退避重发）', async () => {
+    const { service, orgProjection, rows } = setup();
+    orgProjection.applyProjection.mockRejectedValueOnce(new Error('db down'));
+    await expect(
+      service.receive(
+        event({
+          eventId: 'evt_org_fail',
+          type: OUTBOX_EVENT_TYPES.ORG_PROJECTION,
+          payload: ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.ORG_PROJECTION],
+        }) as never,
+      ),
+    ).rejects.toThrow('db down');
+    expect(rows[0]).toMatchObject({ status: 'FAILED' });
   });
 });
 

@@ -762,6 +762,8 @@ export const OUTBOX_EVENT_TYPES = {
   STAFF_DEACTIVATED: 'staff.deactivated',
   // ─── D5-A 员工积分事件(2026-12-09;契约键表见 mono OUTBOX_PAYLOAD_CONTRACT)───
   STAFF_POINTS_CHANGED: 'staff.points_changed',
+  // ─── 组织人员主数据收口 P1(2026-12-31;Mono 唯一真理源，投影推送商城)───
+  ORG_PROJECTION: 'org.projection',
 } as const;
 export type OutboxEventType = (typeof OUTBOX_EVENT_TYPES)[keyof typeof OUTBOX_EVENT_TYPES];
 
@@ -776,6 +778,7 @@ export type OutboxEventType = (typeof OUTBOX_EVENT_TYPES)[keyof typeof OUTBOX_EV
  * | performance.registered | brandId, guidePhone, guideExtId?(number), productId, productName, amountFen?(number), periodLabel?, dealerExternalId(number), dealerPath(number[]) |
  * | performance.window_expiring | 同 registered + expiryDate(yyyy-MM-dd) |
  * | staff.deactivated | brandId, staffExtId(number), phone, personExtId?(number), expertExtIds?(number[]), wecomUserids?(string[]) |
+ * | org.projection | revision(string), generatedAt(string), full(boolean), members(成员数组，见 org-projection.ts) |
  *
  * 手机号红线：payload/DB 可存；任务 payload（copilot_tasks）与 LLM 上下文剥明文 phone。
  */
@@ -833,6 +836,8 @@ export const CUSTOMER_EVENT_PAYLOAD_CONTRACT: Record<string, readonly string[]> 
     'expertExtIds',
     'wecomUserids',
   ],
+  // 2026-12-31 组织人员主数据投影（P1；成员字段见 @meiliclub/shared OrgProjectionPayloadSchema）
+  [OUTBOX_EVENT_TYPES.ORG_PROJECTION]: ['revision', 'generatedAt', 'full', 'members'],
 };
 
 /** 员工票载荷(拆分方案 §3.2;商城侧验签后换会话) */
