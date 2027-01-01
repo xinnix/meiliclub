@@ -34,6 +34,7 @@ import { storeGroupCodeRouter } from '../modules/groupcode/trpc/groupcode.router
 import { acquisitionLinkRouter } from '../modules/acquisitionlink/trpc/acquisition-link.router';
 import { momentRouter } from '../modules/moment/trpc/moment.router';
 import { settingsRouter } from '../modules/settings/trpc/settings.router';
+import { masterdataRouter } from '../modules/masterdata/masterdata.router';
 import { itemcodeRouter } from '../modules/itemcode/trpc/itemcode.router';
 import { itemcodeCategoryRouter } from '../modules/itemcode/trpc/itemcode-category.router';
 import { systemRouter } from '../modules/system/trpc/system.router';
@@ -105,6 +106,7 @@ export const appRouter = router({
   acquisitionLink: acquisitionLinkRouter,
   moment: momentRouter,
   settings: settingsRouter,
+  masterdata: masterdataRouter,
   system: systemRouter,
   itemcode: itemcodeRouter,
   itemcodeCategory: itemcodeCategoryRouter,

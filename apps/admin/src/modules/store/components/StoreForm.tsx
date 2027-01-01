@@ -1,15 +1,22 @@
-import { Form, Select } from 'antd';
+import { Alert, Form, Select, Space } from 'antd';
 import { useList } from '@refinedev/core';
+import { SourceTag } from '../../../shared/components';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition } from '../../../shared/components/StandardForm/types';
 import type { FormProps } from '../../../shared/components/StandardListPage/types';
+import { useMasterDataModes } from '../../../shared/hooks/useMasterDataModes';
 
 const statusOptions = [
   { value: 'ACTIVE', label: '营业中' },
   { value: 'INACTIVE', label: '已停业' },
 ];
 
-export function StoreForm({ form, isEdit }: FormProps) {
+export function StoreForm({ form, isEdit, record }: FormProps) {
+  const { modes } = useMasterDataModes();
+  const storeMono = modes.domains.STORE_DEALER === 'MONO';
+  const isSynced = record?.externalId != null;
+  // 主数据托管（item 234）：MONO 下同步门店整行只读；本地手工门店永远可编辑
+  const readOnly = storeMono && isSynced;
   // 绑定活码数据源：仅启用中的企微活码可绑
   const { result } = useList({
     resource: 'liveCode',
@@ -102,7 +109,7 @@ export function StoreForm({ form, isEdit }: FormProps) {
       type: 'custom',
       tooltip:
         '区域码扫码匹配到本店后展示的企微活码（长按识别加好友，按活码 state 归因）；未绑定的门店不参与匹配',
-      render: () => (
+      render: (field) => (
         <Form.Item
           name="liveCodeId"
           label="绑定活码"
@@ -115,6 +122,7 @@ export function StoreForm({ form, isEdit }: FormProps) {
             allowClear
             showSearch
             optionFilterProp="label"
+            disabled={field.disabled}
           />
         </Form.Item>
       ),
@@ -142,5 +150,34 @@ export function StoreForm({ form, isEdit }: FormProps) {
     },
   ];
 
-  return <StandardForm form={form} isEdit={isEdit} fields={fields} />;
+  const resolvedFields = readOnly
+    ? fields.map((field) => ({
+        ...field,
+        disabled: true,
+        tooltip: `${field.tooltip ? `${field.tooltip}；` : ''}由 Mono 同步维护，只读`,
+      }))
+    : fields;
+
+  return (
+    <>
+      {isEdit && record && (
+        <Space style={{ marginBottom: 12 }}>
+          <SourceTag
+            source={isSynced ? 'mono' : 'local'}
+            externalId={record.externalId as number | null}
+          />
+        </Space>
+      )}
+      {readOnly && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="由 Mono 同步维护"
+          description="该门店由上游 Mono 主数据同步维护，MONO 模式下整行只读；请到 Mono 修改，或将主数据托管模式切回 LOCAL。"
+        />
+      )}
+      <StandardForm form={form} isEdit={isEdit} fields={resolvedFields} />
+    </>
+  );
 }

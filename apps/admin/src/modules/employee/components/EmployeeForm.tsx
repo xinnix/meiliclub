@@ -1,8 +1,14 @@
+import { Space } from 'antd';
+import { SourceTag } from '../../../shared/components';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition } from '../../../shared/components/StandardForm/types';
 import type { FormProps } from '../../../shared/components/StandardListPage/types';
+import { useMasterDataModes } from '../../../shared/hooks/useMasterDataModes';
 
-const fields: FieldDefinition[] = [
+/** 主数据托管（item 234）：MONO 下由 Mono 管辖的字段禁用，本地补充字段仍可编辑 */
+const MONO_MANAGED_FIELDS = new Set(['name', 'title', 'wecomUserid', 'isActive']);
+
+const baseFields: FieldDefinition[] = [
   {
     key: 'name',
     label: '姓名',
@@ -73,6 +79,36 @@ const fields: FieldDefinition[] = [
   },
 ];
 
-export function EmployeeForm({ form, isEdit }: FormProps) {
-  return <StandardForm form={form} isEdit={isEdit} fields={fields} />;
+export function EmployeeForm({ form, isEdit, record }: FormProps) {
+  const { modes } = useMasterDataModes();
+  const orgMono = modes.domains.ORG_PERSON === 'MONO';
+  const isMonoSynced = record?.personExtId != null;
+  const fields = baseFields.map((field) =>
+    orgMono && MONO_MANAGED_FIELDS.has(field.key)
+      ? {
+          ...field,
+          disabled: true,
+          tooltip: `${field.tooltip ? `${field.tooltip}；` : ''}由 Mono 同步维护，只读`,
+        }
+      : field,
+  );
+  return (
+    <>
+      {isEdit && record && (
+        <Space style={{ marginBottom: 12 }}>
+          <SourceTag
+            source={isMonoSynced ? 'mono' : 'local'}
+            tooltip={
+              orgMono
+                ? '主数据托管模式：由 Mono 同步，主数据字段只读'
+                : isMonoSynced
+                  ? '由上游 Mono 主数据同步维护'
+                  : '本地手工维护'
+            }
+          />
+        </Space>
+      )}
+      <StandardForm form={form} isEdit={isEdit} fields={fields} />
+    </>
+  );
 }

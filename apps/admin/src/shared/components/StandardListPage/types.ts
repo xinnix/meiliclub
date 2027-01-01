@@ -104,6 +104,9 @@ export interface StandardListPageProps<T = Record<string, unknown>> {
   /** 在 renderRowActions 之外保留内置的「编辑/删除」按钮（默认关闭，保持旧行为） */
   showDefaultRowActions?: boolean;
 
+  /** 按行隐藏内置「编辑」按钮（如 Mono 同步行只读） */
+  hideEditRow?: (record: T) => boolean;
+
   /** 按行隐藏内置「删除」按钮（如系统保留数据不可删除） */
   hideDeleteRow?: (record: T) => boolean;
 
@@ -129,4 +132,6 @@ export interface StandardListPageProps<T = Record<string, unknown>> {
 export interface FormProps {
   form: FormInstance; // Antd Form 实例
   isEdit: boolean; // 编辑模式
+  /** 编辑态当前记录（只读表现/来源展示用；新建时为 undefined） */
+  record?: Record<string, unknown>;
 }

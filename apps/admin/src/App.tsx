@@ -17,6 +17,7 @@ import {
   SettingsLayout,
   OverviewSettingsPage,
   BaseSettingsPage,
+  MasterdataSettingsPage,
   WechatSettingsPage,
   PaymentSettingsPage,
   AiSettingsPage,
@@ -388,6 +389,7 @@ function AppContent() {
               <Route path="ai" element={<AiSettingsPage />} />
               <Route path="itemcode" element={<ItemcodeSettingsPage />} />
               <Route path="base" element={<BaseSettingsPage />} />
+              <Route path="masterdata" element={<MasterdataSettingsPage />} />
               <Route path="reset-data" element={<DataResetPage />} />
               {/* 旧设置子路径重定向 */}
               <Route path="kf" element={<Navigate to="/settings/wechat" replace />} />

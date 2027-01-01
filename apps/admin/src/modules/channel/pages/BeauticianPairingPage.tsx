@@ -26,8 +26,9 @@ import {
   ThunderboltOutlined,
   UserDeleteOutlined,
 } from '@ant-design/icons';
-import { useIsEmbedded } from '../../../shared/components';
+import { MasterDataModeBanner, SourceTag, useIsEmbedded } from '../../../shared/components';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
+import { useMasterDataModes } from '../../../shared/hooks/useMasterDataModes';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { BeauticianHandoverModal } from '../components/BeauticianHandoverModal';
 
@@ -54,6 +55,7 @@ interface PairingEmployee {
   wecomUserid: string;
   phone: string | null;
   title?: string | null;
+  personExtId?: number | null;
 }
 
 interface PairedStaffItem {
@@ -112,6 +114,17 @@ const MATCH_TYPE_LABELS: Record<MatchType, { label: string; color: string }> = {
 export function BeauticianPairingPage() {
   const embedded = useIsEmbedded();
   const { message } = AntApp.useApp();
+  const { modes } = useMasterDataModes();
+  // 主数据托管（item 234）：手机号属主数据身份属性，ORG_PERSON/STORE_DEALER 任一 MONO 即禁手工改；
+  // 配对指认（assignPairing/autoPair）与离职交接始终允许（本地运营）
+  const phoneReadonly =
+    modes.domains.ORG_PERSON === 'MONO' || modes.domains.STORE_DEALER === 'MONO';
+  const bannerDomain =
+    modes.domains.ORG_PERSON === 'MONO'
+      ? 'ORG_PERSON'
+      : modes.domains.STORE_DEALER === 'MONO'
+        ? 'STORE_DEALER'
+        : null;
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<PairingList | null>(null);
   const [employees, setEmployees] = useState<PairingEmployee[]>([]);
@@ -349,6 +362,17 @@ export function BeauticianPairingPage() {
       render: (_v, record) => record.employee.phone ?? '-',
     },
     {
+      title: '来源',
+      key: 'source',
+      width: 110,
+      render: (_v, record) => (
+        <SourceTag
+          source={record.employee.personExtId != null ? 'mono' : 'local'}
+          externalId={record.employee.personExtId ?? undefined}
+        />
+      ),
+    },
+    {
       title: '命中方式',
       dataIndex: 'matchType',
       key: 'matchType',
@@ -374,6 +398,7 @@ export function BeauticianPairingPage() {
             <Button
               type="link"
               size="small"
+              disabled={phoneReadonly}
               onClick={() =>
                 openPhone({
                   employeeId: record.employee.id,
@@ -391,6 +416,12 @@ export function BeauticianPairingPage() {
 
   const unpairedColumns: ColumnType<UnpairedStaffItem>[] = [
     { title: '美容师', dataIndex: 'name', key: 'name', width: 140 },
+    {
+      title: '来源',
+      key: 'source',
+      width: 110,
+      render: () => <SourceTag source="mono" />,
+    },
     { title: '手机号', dataIndex: 'phone', key: 'phone', width: 140, render: (v) => v ?? '—' },
     {
       title: '归属门店',
@@ -427,6 +458,7 @@ export function BeauticianPairingPage() {
 
   return (
     <Space direction="vertical" size="middle" style={{ width: '100%', padding: embedded ? 0 : 24 }}>
+      {bannerDomain && <MasterDataModeBanner domain={bannerDomain} style={{ marginBottom: 0 }} />}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         {!embedded ? (
           <Typography.Title level={4} style={{ margin: 0 }}>
@@ -443,6 +475,7 @@ export function BeauticianPairingPage() {
             <Button
               icon={<PhoneOutlined />}
               loading={syncing}
+              disabled={phoneReadonly}
               onClick={() => void handleSyncPhones()}
             >
               同步企微手机号
@@ -454,7 +487,11 @@ export function BeauticianPairingPage() {
             >
               跑自动配对
             </Button>
-            <Button icon={<ThunderboltOutlined />} onClick={() => openPhone({})}>
+            <Button
+              icon={<ThunderboltOutlined />}
+              disabled={phoneReadonly}
+              onClick={() => openPhone({})}
+            >
               维护员工手机号
             </Button>
             <Button icon={<UserDeleteOutlined />} onClick={() => setHandoverOpen(true)}>

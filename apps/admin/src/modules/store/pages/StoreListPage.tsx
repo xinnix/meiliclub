@@ -1,8 +1,9 @@
 import { Alert, Button, Tag, Typography } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { Link, useNavigate } from 'react-router-dom';
-import { SourceOriginBadge } from '../../../shared/components';
+import { MasterDataModeBanner, SourceOriginBadge, SourceTag } from '../../../shared/components';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
+import { useMasterDataModes } from '../../../shared/hooks/useMasterDataModes';
 import { StoreForm } from '../components/StoreForm';
 
 interface StoreRecord {
@@ -40,12 +41,12 @@ const columns: ColumnType<StoreRecord>[] = [
     title: '档案来源',
     key: 'source',
     width: 150,
-    render: (_, record) =>
-      record.externalId != null ? (
-        <Tag color="purple">一物一码同步 #{record.externalId}</Tag>
-      ) : (
-        <Tag>本地维护</Tag>
-      ),
+    render: (_, record) => (
+      <SourceTag
+        source={record.externalId != null ? 'mono' : 'local'}
+        externalId={record.externalId ?? undefined}
+      />
+    ),
   },
   {
     title: '编码',
@@ -109,9 +110,13 @@ const columns: ColumnType<StoreRecord>[] = [
 
 export function StoreListPage() {
   const navigate = useNavigate();
+  const { modes } = useMasterDataModes();
+  const storeMono = modes.domains.STORE_DEALER === 'MONO';
+  const isSyncedStore = (record: StoreRecord) => record.externalId != null;
 
   return (
     <div>
+      <MasterDataModeBanner domain="STORE_DEALER" />
       <StandardListPage<StoreRecord>
         resource="store"
         title="门店管理"
@@ -122,6 +127,8 @@ export function StoreListPage() {
         formLayoutMode="drawer"
         formWidth={640}
         showDefaultRowActions
+        hideEditRow={(record) => storeMono && isSyncedStore(record)}
+        hideDeleteRow={(record) => storeMono && isSyncedStore(record)}
         renderRowActions={(record) => (
           <Button
             type="link"

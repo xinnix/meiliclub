@@ -1,6 +1,7 @@
 import {
   AppstoreOutlined,
   ClearOutlined,
+  DatabaseOutlined,
   PayCircleOutlined,
   QrcodeOutlined,
   RobotOutlined,
@@ -60,6 +61,13 @@ export const SETTINGS_TAB_ITEMS = [
     label: '基础与业务规则',
     icon: SettingOutlined,
     domains: ['base', 'rules'],
+    extraPermissions: [],
+  },
+  {
+    key: 'masterdata',
+    label: '主数据托管模式',
+    icon: DatabaseOutlined,
+    domains: ['masterdata'],
     extraPermissions: [],
   },
   {

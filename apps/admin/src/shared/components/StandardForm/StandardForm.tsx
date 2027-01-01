@@ -138,6 +138,7 @@ function renderField(field: FieldDefinition, form: FormInstance) {
         <Input
           placeholder={field.placeholder || `请输入${field.label}`}
           maxLength={field.maxLength}
+          disabled={field.disabled}
         />
       );
 
@@ -147,6 +148,7 @@ function renderField(field: FieldDefinition, form: FormInstance) {
           placeholder={field.placeholder || `请输入${field.label}`}
           maxLength={field.maxLength}
           rows={4}
+          disabled={field.disabled}
         />
       );
 
@@ -158,6 +160,7 @@ function renderField(field: FieldDefinition, form: FormInstance) {
           max={field.max}
           precision={field.precision}
           style={{ width: '100%' }}
+          disabled={field.disabled}
         />
       );
 
@@ -173,6 +176,7 @@ function renderField(field: FieldDefinition, form: FormInstance) {
           options={field.options || []}
           allowClear
           showSearch
+          disabled={field.disabled}
           filterOption={(input, option) =>
             (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
           }
@@ -190,6 +194,7 @@ function renderField(field: FieldDefinition, form: FormInstance) {
           options={field.options || []}
           allowClear
           showSearch
+          disabled={field.disabled}
           filterOption={(input, option) =>
             (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
           }
@@ -197,10 +202,10 @@ function renderField(field: FieldDefinition, form: FormInstance) {
       );
 
     case 'switch':
-      return <Switch />;
+      return <Switch disabled={field.disabled} />;
 
     case 'checkbox':
-      return <Checkbox>{field.label}</Checkbox>;
+      return <Checkbox disabled={field.disabled}>{field.label}</Checkbox>;
 
     case 'date':
       return (
@@ -209,6 +214,7 @@ function renderField(field: FieldDefinition, form: FormInstance) {
           showTime={field.showTime}
           format={field.format}
           style={{ width: '100%' }}
+          disabled={field.disabled}
         />
       );
 
@@ -228,6 +234,7 @@ function renderField(field: FieldDefinition, form: FormInstance) {
           type={field.uploadType || 'merchant_gallery'}
           accept={field.accept || 'image/jpeg,image/png,image/webp'}
           maxFileSize={field.maxFileSize || 5 * 1024 * 1024}
+          disabled={field.disabled}
         />
       );
 
@@ -238,6 +245,7 @@ function renderField(field: FieldDefinition, form: FormInstance) {
           accept={field.accept || 'image/jpeg,image/png,image/webp'}
           maxFileSize={field.maxFileSize || 5 * 1024 * 1024}
           maxCount={field.maxCount || 5}
+          disabled={field.disabled}
         />
       );
 

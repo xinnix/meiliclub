@@ -2,7 +2,12 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { CreateProductSchema, UpdateProductSchema } from '@meiliclub/shared';
 import { createCrudRouterWithCustom } from '../../../trpc/trpc.helper';
-import { permissionProcedure, publicProcedure, getInventoryService } from '../../../trpc/trpc';
+import {
+  permissionProcedure,
+  publicProcedure,
+  getInventoryService,
+  getMasterDataGuardService,
+} from '../../../trpc/trpc';
 import { NotFoundBusinessException, ConflictException, ErrorCodes } from '../../../core/exceptions';
 import {
   findCategoryById,
@@ -181,6 +186,21 @@ export const productRouter = createCrudRouterWithCustom(
         const existing = await ctx.prisma.product.findUnique({ where: { id } });
         if (!existing)
           throw new NotFoundBusinessException('Product', id, ErrorCodes.PRODUCT_NOT_FOUND);
+
+        // 主数据托管（item 234）：MONO 下同步商品受管字段（名称/售价/封面/上下架）只读，其余本地字段保留
+        const guard = getMasterDataGuardService();
+        if (guard.isMono('PRODUCT_DICT') && existing.itemcodeExternalId != null) {
+          const payload = data as Record<string, unknown>;
+          const managedFields = ['name', 'priceFen', 'coverImage', 'status'] as const;
+          const changed = managedFields.filter(
+            (field) =>
+              payload[field] !== undefined &&
+              payload[field] !== (existing as Record<string, unknown>)[field],
+          );
+          if (changed.length > 0) {
+            throw guard.readonlyError('PRODUCT_DICT', { action: 'update', conflictIds: [id] });
+          }
+        }
 
         if (data.slug && data.slug !== existing.slug) {
           const slugConflict = await ctx.prisma.product.findUnique({ where: { slug: data.slug } });

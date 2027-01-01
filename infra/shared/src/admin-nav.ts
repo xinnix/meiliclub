@@ -717,6 +717,7 @@ export const ADMIN_NAV: AdminNavEntry[] = [
           'setting:kf:read',
           'setting:rules:read',
           'setting:itemcode:read',
+          'setting:masterdata:read',
           'llmconfig:read',
           'itemcode:read',
           'system:reset',
@@ -762,6 +763,13 @@ export const ADMIN_NAV: AdminNavEntry[] = [
             path: '/settings/base',
             permission: ['setting:base:read', 'setting:rules:read'],
             keywords: ['基础与存储', '业务规则'],
+          },
+          {
+            key: 'masterdata',
+            label: '主数据托管模式',
+            path: '/settings/masterdata',
+            permission: 'setting:masterdata:read',
+            keywords: ['主数据', 'Mono', 'LOCAL', '托管模式'],
           },
           {
             key: 'reset-data',
@@ -1327,6 +1335,11 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
       {
         resource: 'setting:rules',
         label: '系统设置 · 业务规则与偏好题目（积分 / 生命周期 / 画像 / 内容 / 群发 / 自动化开关）',
+        actions: SETTING_DOMAIN_ACTIONS,
+      },
+      {
+        resource: 'setting:masterdata',
+        label: '系统设置 · 主数据托管模式（LOCAL 本地可改 / MONO 只读同步，仅超管）',
         actions: SETTING_DOMAIN_ACTIONS,
       },
       {

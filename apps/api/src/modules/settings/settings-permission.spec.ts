@@ -15,7 +15,7 @@ const superAdmin = { permissions: [], roles: [{ slug: 'super_admin' }] };
 
 describe('平台参数分域', () => {
   it('全部分组都声明了 domain', () => {
-    const domains = ['base', 'channel', 'payment', 'ai', 'kf', 'rules', 'itemcode'];
+    const domains = ['base', 'channel', 'payment', 'ai', 'kf', 'rules', 'itemcode', 'masterdata'];
     for (const group of SETTING_GROUPS) {
       expect(domains).toContain(group.domain);
     }
@@ -29,18 +29,20 @@ describe('平台参数分域', () => {
       'channel',
       'itemcode',
       'kf',
+      'masterdata',
       'payment',
       'rules',
     ]);
   });
 
-  it('super_admin 可读全部 7 个域', () => {
+  it('super_admin 可读全部 8 个域', () => {
     expect(readableDomains(superAdmin).sort()).toEqual([
       'ai',
       'base',
       'channel',
       'itemcode',
       'kf',
+      'masterdata',
       'payment',
       'rules',
     ]);
@@ -148,5 +150,21 @@ describe('配置域业务归属（防归错域）', () => {
 
   it('一物一码中台属 itemcode（独立域，不归微信生态 channel）', () => {
     expect(domainOf('itemcode')).toBe('itemcode');
+  });
+
+  it('主数据托管模式属 masterdata（独立域，普通运营权限不可见）', () => {
+    expect(domainOf('masterdata')).toBe('masterdata');
+    const operator = user(['setting:base:read', 'setting:rules:read', 'setting:itemcode:read']);
+    expect(readableDomains(operator)).not.toContain('masterdata');
+    expect(canAccessGroup(operator, 'masterdata', 'read')).toBe(false);
+    expect(canAccessGroup(operator, 'masterdata', 'update')).toBe(false);
+    expect(canAccessGroup(user(['setting:masterdata:read']), 'masterdata', 'update')).toBe(false);
+    expect(
+      canAccessGroup(
+        user(['setting:masterdata:read', 'setting:masterdata:update']),
+        'masterdata',
+        'update',
+      ),
+    ).toBe(true);
   });
 });

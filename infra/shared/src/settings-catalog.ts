@@ -49,7 +49,15 @@ export interface SettingFieldDef {
  * 配置域：平台参数按「谁负责改」的粒度分权。
  * 权限 = `setting:<domain>:read` / `setting:<domain>:update`。
  */
-export type SettingDomain = 'base' | 'channel' | 'payment' | 'ai' | 'kf' | 'rules' | 'itemcode';
+export type SettingDomain =
+  | 'base'
+  | 'channel'
+  | 'payment'
+  | 'ai'
+  | 'kf'
+  | 'rules'
+  | 'itemcode'
+  | 'masterdata';
 
 export const SETTING_DOMAIN_LABELS: Record<SettingDomain, string> = {
   base: '基础设施',
@@ -59,6 +67,7 @@ export const SETTING_DOMAIN_LABELS: Record<SettingDomain, string> = {
   kf: '微信客服',
   rules: '业务规则',
   itemcode: '一物一码中台',
+  masterdata: '主数据托管模式',
 };
 
 /**
@@ -2106,6 +2115,85 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         defaultValue: 'false',
         optional: true,
         help: 'false（默认）= 手动分账批次放行驱动：引擎定时任务只做终态轮询、失败重试、退款回退与账单核对，仅对已放行的微信分账批次（EXECUTING + WX_PROFIT_SHARING）内的流水发起分账；true = 恢复旧的自动扫描行为（过售后期自动发起分账，兼容开关）',
+      },
+    ],
+  },
+  {
+    key: 'masterdata',
+    domain: 'masterdata',
+    kind: 'system',
+    label: '主数据托管模式',
+    description:
+      '控制员工/门店/商品字典等主数据由本系统本地手工维护（LOCAL）还是由上游 Mono 统一同步、后台只读（MONO）。总开关 + 分域覆盖：分域选「继承总模式」时跟随总开关，选 LOCAL/MONO 则单独覆盖。默认 LOCAL，对现有环境零影响；仅超管可修改',
+    fields: [
+      {
+        key: 'MASTER_DATA_SOURCE',
+        label: '主数据托管总模式',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        defaultValue: 'LOCAL',
+        options: [
+          { label: '本地手工维护（LOCAL）', value: 'LOCAL' },
+          { label: 'Mono 同步只读（MONO）', value: 'MONO' },
+        ],
+        help: '总开关：LOCAL = 后台可自由编辑（默认，老系统/演示环境零影响）；MONO = 员工/门店/商品字典等主数据由上游 Mono 同步维护、后台只读。各分域可单独覆盖总开关；切换后即时生效，无需重启 API',
+      },
+      {
+        key: 'MASTER_DATA_MODE_ORG_PERSON',
+        label: '员工 / 美容师 / 人员映射',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        defaultValue: 'INHERIT',
+        options: [
+          { label: '继承总模式', value: 'INHERIT' },
+          { label: '本地手工维护（LOCAL）', value: 'LOCAL' },
+          { label: 'Mono 同步只读（MONO）', value: 'MONO' },
+        ],
+        help: 'MONO 时员工新增/删除/企微同步被拒绝，仅允许本地补充字段（简介/头像/技能标签/排序/承接上限/接新客等）修改；美容师配对指认与离职交接始终允许',
+      },
+      {
+        key: 'MASTER_DATA_MODE_STORE_DEALER',
+        label: '经销商 / 门店',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        defaultValue: 'INHERIT',
+        options: [
+          { label: '继承总模式', value: 'INHERIT' },
+          { label: '本地手工维护（LOCAL）', value: 'LOCAL' },
+          { label: 'Mono 同步只读（MONO）', value: 'MONO' },
+        ],
+        help: 'MONO 时由 Mono 同步的门店（externalId 非空）整行只读不可编辑/删除；本地手工门店（externalId 为空）永远可编辑',
+      },
+      {
+        key: 'MASTER_DATA_MODE_PRODUCT_DICT',
+        label: '商品字典 / 商城商品联动',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        defaultValue: 'INHERIT',
+        options: [
+          { label: '继承总模式', value: 'INHERIT' },
+          { label: '本地手工维护（LOCAL）', value: 'LOCAL' },
+          { label: 'Mono 同步只读（MONO）', value: 'MONO' },
+        ],
+        help: 'MONO 时一物一码/Mono 来源商品（itemcodeExternalId 非空）的名称/售价/封面/上下架受托管，其余本地字段保留',
+      },
+      {
+        key: 'MASTER_DATA_MODE_GUIDE_STORE',
+        label: '美导门店',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        defaultValue: 'INHERIT',
+        options: [
+          { label: '继承总模式', value: 'INHERIT' },
+          { label: '本地手工维护（LOCAL）', value: 'LOCAL' },
+          { label: 'Mono 同步只读（MONO）', value: 'MONO' },
+        ],
+        help: 'MONO 时美导与门店按 Mono 映射只读展示',
       },
     ],
   },
