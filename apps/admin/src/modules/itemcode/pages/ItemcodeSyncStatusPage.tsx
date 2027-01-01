@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -11,6 +12,11 @@ import {
   Typography,
   message,
 } from 'antd';
+import type {
+  MasterDataReadiness,
+  MasterDataReadinessCheckStatus,
+  MasterDataReadinessStatus,
+} from '@meiliclub/shared';
 import {
   ReloadOutlined,
   SafetyCertificateOutlined,
@@ -91,6 +97,21 @@ function formatTime(v: string | null): string {
   return v;
 }
 
+const READINESS_STATUS_META: Record<MasterDataReadinessStatus, { label: string; color: string }> = {
+  ready: { label: '已就绪', color: 'success' },
+  partial: { label: '部分就绪', color: 'warning' },
+  stale: { label: '数据陈旧', color: 'warning' },
+  blocked: { label: '被阻断', color: 'error' },
+};
+
+const CHECK_STATUS_META: Record<MasterDataReadinessCheckStatus, { label: string; color: string }> =
+  {
+    ok: { label: '就绪', color: 'success' },
+    warn: { label: '告警', color: 'warning' },
+    stale: { label: '陈旧', color: 'orange' },
+    error: { label: '阻断', color: 'error' },
+  };
+
 function StatusTag({ status }: { status: SyncCursorView['lastStatus'] }) {
   if (status === 'OK') return <Tag color="success">正常</Tag>;
   if (status === 'ERROR') return <Tag color="error">异常</Tag>;
@@ -105,12 +126,18 @@ export function ItemcodeSyncStatusPage() {
   const [probing, setProbing] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   const [probeResult, setProbeResult] = useState<ProbeResult | null>(null);
+  const [readiness, setReadiness] = useState<MasterDataReadiness | null>(null);
+  const navigate = useNavigate();
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await trpcClient.itemcode.syncStatus.query();
+      const [res, readinessRes] = await Promise.all([
+        trpcClient.itemcode.syncStatus.query(),
+        trpcClient.masterdata.readiness.query().catch(() => null),
+      ]);
       setData(res);
+      setReadiness(readinessRes as MasterDataReadiness | null);
     } finally {
       setLoading(false);
     }
@@ -175,6 +202,7 @@ export function ItemcodeSyncStatusPage() {
         message.success(
           `人员主档对账完成：扫描 ${outcome.scanned}，补空 ${outcome.filled}，保留 ${outcome.kept}，冲突/人工清单 ${outcome.manual.length} 条`,
         );
+        await load();
       }
     } catch (e) {
       Modal.error({
@@ -184,7 +212,22 @@ export function ItemcodeSyncStatusPage() {
     } finally {
       setReconciling(false);
     }
-  }, [trpcClient]);
+  }, [trpcClient, load]);
+
+  const runSuggestedAction = useCallback(
+    (action: MasterDataReadiness['suggestedActions'][number]) => {
+      if (action.kind === 'trigger_dict_full' && action.dictType) {
+        void trigger(action.dictType, 'full');
+      } else if (action.kind === 'reconcile_person_master') {
+        void reconcilePersonMaster();
+      } else if (action.kind === 'fix_itemcode') {
+        navigate('/settings/itemcode');
+      } else if (action.kind === 'open_masterdata' || action.kind === 'wait_projection') {
+        navigate('/settings/masterdata');
+      }
+    },
+    [trigger, reconcilePersonMaster, navigate],
+  );
 
   if (loading && !data) {
     return (
@@ -220,6 +263,67 @@ export function ItemcodeSyncStatusPage() {
           </Button>
         </Space>
       </div>
+
+      {readiness && (
+        <Card
+          title={
+            <Space>
+              <span>主数据就绪度</span>
+              <Tag color={READINESS_STATUS_META[readiness.status].color}>
+                {READINESS_STATUS_META[readiness.status].label}
+              </Tag>
+              <Typography.Text type="secondary" style={{ fontWeight: 'normal' }}>
+                检查于 {formatTime(readiness.checkedAt)}
+              </Typography.Text>
+            </Space>
+          }
+          extra={
+            readiness.suggestedActions.length > 0 ? (
+              <Space wrap>
+                {readiness.suggestedActions.map((action) => (
+                  <Button
+                    key={action.key}
+                    size="small"
+                    type="primary"
+                    loading={reconciling || syncing === `${action.dictType ?? ''}:full`}
+                    disabled={syncing !== null || reconciling}
+                    onClick={() => runSuggestedAction(action)}
+                  >
+                    {action.label}
+                  </Button>
+                ))}
+              </Space>
+            ) : null
+          }
+        >
+          {readiness.blockers.length > 0 && (
+            <Alert
+              type={readiness.status === 'blocked' ? 'error' : 'warning'}
+              showIcon
+              style={{ marginBottom: 12 }}
+              message="阻断 / 未就绪项"
+              description={
+                <ul style={{ margin: 0, paddingLeft: 18 }}>
+                  {readiness.blockers.map((b) => (
+                    <li key={b}>{b}</li>
+                  ))}
+                </ul>
+              }
+            />
+          )}
+          <Space direction="vertical" size={6} style={{ width: '100%' }}>
+            {readiness.checks.map((check) => (
+              <div key={check.key} style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+                <Tag color={CHECK_STATUS_META[check.status].color}>
+                  {CHECK_STATUS_META[check.status].label}
+                </Tag>
+                <Typography.Text strong>{check.label}</Typography.Text>
+                <Typography.Text type="secondary">{check.message}</Typography.Text>
+              </div>
+            ))}
+          </Space>
+        </Card>
+      )}
 
       {data && !data.enabled && (
         <Alert

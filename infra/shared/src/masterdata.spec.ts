@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   MASTER_DATA_DOMAINS,
   MASTER_DATA_SETTING_KEYS,
+  classifyMasterDataSwitch,
+  parsePersonMasterReconcileState,
   resolveMasterDataMode,
   resolveMasterDataModes,
 } from './masterdata';
@@ -55,5 +57,87 @@ describe('resolveMasterDataModes', () => {
     expect(resolveMasterDataModes(read).domains.ORG_PERSON).toBe('MONO');
     values.MASTER_DATA_MODE_ORG_PERSON = 'LOCAL';
     expect(resolveMasterDataModes(read).domains.ORG_PERSON).toBe('LOCAL');
+  });
+});
+
+describe('classifyMasterDataSwitch（软门禁口径）', () => {
+  const okDicts = [
+    { dictType: 'dealers' as const, rows: 10, lastStatus: 'OK' },
+    { dictType: 'experts' as const, rows: 5, lastStatus: 'OK' },
+    { dictType: 'products' as const, rows: 20, lastStatus: 'OK' },
+  ];
+
+  it('无阻断时两类清单均为空', () => {
+    const res = classifyMasterDataSwitch({
+      itemcodeEnabled: true,
+      configGaps: [],
+      dicts: okDicts,
+      conflicts: 0,
+      localOnly: 0,
+    });
+    expect(res.structuralBlockers).toEqual([]);
+    expect(res.softBlockers).toEqual([]);
+  });
+
+  it('结构性硬阻断：未启用 / 凭据缺失 / 字典 0 行或非 OK 状态', () => {
+    const res = classifyMasterDataSwitch({
+      itemcodeEnabled: false,
+      configGaps: ['ITEMCODE_APP_ID'],
+      dicts: [
+        { dictType: 'dealers', rows: 0, lastStatus: 'NEVER' },
+        { dictType: 'experts', rows: 5, lastStatus: 'ERROR' },
+        { dictType: 'products', rows: 20, lastStatus: 'OK' },
+      ],
+      conflicts: 0,
+      localOnly: 0,
+    });
+    const text = res.structuralBlockers.join('\n');
+    expect(text).toContain('ITEMCODE_ENABLED');
+    expect(text).toContain('ITEMCODE_APP_ID');
+    expect(text).toContain('经销商 / 门店字典为 0 行');
+    expect(text).toContain('经销商 / 门店字典最近同步状态为 NEVER');
+    expect(text).toContain('美容师字典最近同步状态为 ERROR');
+    expect(res.softBlockers).toEqual([]);
+  });
+
+  it('冲突 / 仅本地行 / 就绪告警归为软阻断', () => {
+    const res = classifyMasterDataSwitch({
+      itemcodeEnabled: true,
+      configGaps: [],
+      dicts: okDicts,
+      conflicts: 3,
+      localOnly: 2,
+      readinessWarnings: ['字典增量已超过 2 小时未同步'],
+    });
+    expect(res.structuralBlockers).toEqual([]);
+    expect(res.softBlockers).toHaveLength(3);
+    expect(res.softBlockers.join('\n')).toContain('3 条主数据冲突');
+    expect(res.softBlockers.join('\n')).toContain('2 条仅本地行');
+    expect(res.softBlockers.join('\n')).toContain('2 小时');
+  });
+});
+
+describe('parsePersonMasterReconcileState', () => {
+  it('解析合法 JSON；空值/损坏回落 null', () => {
+    expect(parsePersonMasterReconcileState(null)).toBeNull();
+    expect(parsePersonMasterReconcileState('not-json')).toBeNull();
+    expect(parsePersonMasterReconcileState('{"ok":true}')).toBeNull();
+    expect(
+      parsePersonMasterReconcileState(
+        JSON.stringify({
+          at: '2026-12-31T00:00:00.000Z',
+          ok: true,
+          scanned: 9,
+          filled: 4,
+          manualCount: 2,
+        }),
+      ),
+    ).toEqual({
+      at: '2026-12-31T00:00:00.000Z',
+      ok: true,
+      scanned: 9,
+      filled: 4,
+      manualCount: 2,
+    });
   });
 });

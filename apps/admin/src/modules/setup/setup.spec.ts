@@ -172,6 +172,47 @@ describe('初始化引导 admin 常量与工具', () => {
     expect(live.message).toContain('created=3');
   });
 
+  it('org.person_map 动作调用 reconcilePersonMaster 并汇总扫描/补空/人工清单', async () => {
+    const mutate = vi.fn(async () => ({
+      pages: 1,
+      scanned: 10,
+      filled: 4,
+      kept: 6,
+      conflict: 1,
+      manual: [{ id: 'x' }],
+    }));
+    const res = await STEP_SYNC_ACTIONS['org.person_map'][0].run({
+      itemcode: { reconcilePersonMaster: { mutate } },
+    } as never);
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(res).toEqual({ ok: true, message: '对账完成：扫描 10，补空 4，人工清单 1 条' });
+
+    const skipped = await STEP_SYNC_ACTIONS['org.person_map'][0].run({
+      itemcode: {
+        reconcilePersonMaster: { mutate: async () => ({ skippedReason: '缺少配置' }) },
+      },
+    } as never);
+    expect(skipped).toEqual({ ok: false, message: '未对账：缺少配置' });
+  });
+
+  it('就绪度/覆盖度指标标签与时间格式已补齐', () => {
+    for (const key of [
+      'storeTotalCount',
+      'storeStaffWithPersonExtIdCount',
+      'storeStaffWithWecomUseridCount',
+      'storeExternalIdCoveragePct',
+      'personExtIdRatePct',
+      'reconcileAt',
+      'revision',
+      'appliedAt',
+      'full',
+    ]) {
+      expect(SETUP_METRIC_LABELS[key], key).toBeTruthy();
+    }
+    expect(formatMetricValue('reconcileAt', '2026-12-24T03:00:00.000Z')).toContain('2026-12-24');
+    expect(formatMetricValue('full', false)).toBe('否');
+  });
+
   it('org.phones 同步动作说明明确 2022-06-20 规则并引导手工维护', () => {
     const action = STEP_SYNC_ACTIONS['org.phones'][0];
     expect(action.description).toContain('2022-06-20');

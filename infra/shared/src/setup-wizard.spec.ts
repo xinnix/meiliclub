@@ -55,13 +55,44 @@ describe('setup-wizard 阶段/步骤定义', () => {
     expect(getSetupStageDef('org_store')!.dependsOn).toEqual(['wecom_miniapp', 'itemcode']);
   });
 
-  it('org_store 8 步为线性 DAG', () => {
+  it('org_store 11 步：9 步必填线性链 + 2 步应急可选（保留旧 key 兼容 SETUP_WIZARD_STATE）', () => {
     const orgSteps = SETUP_STEPS.filter((s) => s.stage === 'org_store');
-    expect(orgSteps).toHaveLength(8);
+    expect(orgSteps.map((s) => s.key)).toEqual([
+      'org.dealers',
+      'org.experts',
+      'org.person_map',
+      'org.projection',
+      'org.coverage',
+      'org.wecom_org',
+      'org.phones',
+      'org.dept_mapping',
+      'org.pairing',
+      'org.store_livecode',
+      'org.area_code',
+    ]);
     expect(orgSteps[0].dependsOn).toEqual([]);
-    for (let i = 1; i < orgSteps.length; i++) {
-      expect(orgSteps[i].dependsOn).toEqual([orgSteps[i - 1].key]);
+    const required = orgSteps.filter((s) => s.required);
+    expect(required).toHaveLength(9);
+    for (let i = 1; i < required.length; i++) {
+      expect(required[i].dependsOn).toEqual([required[i - 1].key]);
     }
+    // 旧 key 保留为应急/可选步骤，不阻断阶段完成
+    const wecomOrg = getSetupStepDef('org.wecom_org')!;
+    const phones = getSetupStepDef('org.phones')!;
+    expect(wecomOrg.required).toBe(false);
+    expect(wecomOrg.skippable).toBe(true);
+    expect(phones.required).toBe(false);
+    expect(phones.skippable).toBe(true);
+    expect(wecomOrg.title).toContain('应急');
+    expect(phones.title).toContain('可选');
+  });
+
+  it('itemcode.manual 人工核对清单包含 query:person_map 与探活范围说明', () => {
+    const manual = getSetupStepDef('itemcode.manual')!;
+    const text = (manual.manualItems ?? []).join('\n');
+    expect(text).toContain('query:person_map');
+    // 14 项无副作用 scope 探活清单仍不含 query:person_map（需人工确认）
+    expect(ITEMCODE_SCOPE_PROBES.map((p) => p.scope)).not.toContain('query:person_map');
   });
 
   it('人工步骤必须提供核对清单；manual 步骤 required 且不可跳过', () => {

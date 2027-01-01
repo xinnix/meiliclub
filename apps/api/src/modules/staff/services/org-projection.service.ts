@@ -1,10 +1,16 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@meiliclub/database';
-import type { OrgProjectionMember, OrgProjectionPayload } from '@meiliclub/shared';
+import {
+  ORG_PROJECTION_APPLIED_AT_KEY,
+  ORG_PROJECTION_APPLIED_FULL_KEY,
+  ORG_PROJECTION_APPLIED_REVISION_KEY,
+  type OrgProjectionMember,
+  type OrgProjectionPayload,
+} from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 /** 已应用 revision 的持久化键（SystemSetting；内部状态，不进平台参数目录） */
-export const ORG_PROJECTION_REVISION_KEY = 'ORG_PROJECTION_APPLIED_REVISION';
+export const ORG_PROJECTION_REVISION_KEY = ORG_PROJECTION_APPLIED_REVISION_KEY;
 const ORG_PROJECTION_SETTING_GROUP = 'org_projection';
 
 export interface OrgProjectionConflict {
@@ -121,6 +127,8 @@ export class OrgProjectionService {
     if (!applied || revisionCmp > 0) {
       await this.saveAppliedRevision(payload.revision);
     }
+    // P1：记录最近到达时间与是否全量（供就绪度/stale 判定；同 revision 重复到达也刷新时间）
+    await this.recordAppliedState(payload);
     if (outcome.conflicts.length > 0) {
       this.logger.warn(
         `org.projection revision=${payload.revision} 人工冲突/未匹配 ${outcome.conflicts.length} 条：` +
@@ -156,6 +164,30 @@ export class OrgProjectionService {
         group: ORG_PROJECTION_SETTING_GROUP,
       },
       update: { value: revision },
+    });
+  }
+
+  /** 记录最近一次投影到达时间与 full 标记（SystemSetting 内部键，不进平台参数目录） */
+  private async recordAppliedState(payload: OrgProjectionPayload): Promise<void> {
+    const at = new Date().toISOString();
+    const full = String(payload.full);
+    await this.prisma.systemSetting.upsert({
+      where: { key: ORG_PROJECTION_APPLIED_AT_KEY },
+      create: {
+        key: ORG_PROJECTION_APPLIED_AT_KEY,
+        value: at,
+        group: ORG_PROJECTION_SETTING_GROUP,
+      },
+      update: { value: at },
+    });
+    await this.prisma.systemSetting.upsert({
+      where: { key: ORG_PROJECTION_APPLIED_FULL_KEY },
+      create: {
+        key: ORG_PROJECTION_APPLIED_FULL_KEY,
+        value: full,
+        group: ORG_PROJECTION_SETTING_GROUP,
+      },
+      update: { value: full },
     });
   }
 

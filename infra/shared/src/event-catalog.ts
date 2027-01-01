@@ -105,6 +105,29 @@ const SkinTestCompletedPayload = z.object({
   skinType: z.string().min(1).max(20),
 });
 
+const MasterDataModePayloadView = z.object({
+  source: z.enum(['LOCAL', 'MONO']),
+  domains: z.record(z.string(), z.enum(['LOCAL', 'MONO'])),
+});
+
+const MasterDataModeChangedPayload = z.object({
+  operatorId: z.string().nullable().optional(),
+  operatorEmail: z.string().nullable().optional(),
+  at: z.string(),
+  target: z.enum(['LOCAL', 'MONO']),
+  previous: MasterDataModePayloadView,
+  next: MasterDataModePayloadView,
+  previewSummary: z
+    .object({
+      auto: z.number().int().nonnegative(),
+      localOnly: z.number().int().nonnegative(),
+      conflicts: z.number().int().nonnegative(),
+    })
+    .optional(),
+  forced: z.boolean().optional(),
+  warnings: z.array(z.string()).optional(),
+});
+
 const ExternalOrderRedeemedPayload = z.object({
   parentOrderNo: z.string().min(1),
   platform: z.string(),
@@ -466,6 +489,15 @@ const defs: EventTypeDef[] = [
     source: 'mall',
     description: '订单发货（admin shipOrder；前置顾客绑定门店的发货后跟进任务入口）',
     payloadSchema: OrderRefPayload,
+  },
+  // ─── 主数据托管模式切换审计（item 234 P1）───
+  {
+    type: 'masterdata.mode_changed',
+    category: 'lifecycle',
+    source: 'system',
+    description:
+      '主数据托管模式切换（仅超管；记录操作人、前后模式、预检摘要与是否强制确认；MONO→LOCAL 回退同样记审计）',
+    payloadSchema: MasterDataModeChangedPayload,
   },
 ];
 

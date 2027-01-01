@@ -16,10 +16,14 @@ function makePrisma(overrides: Partial<Record<string, any>> = {}) {
     findMany: vi.fn(async () => [] as any[]),
     updateMany: vi.fn(async () => ({ count: 1 })),
   };
+  const systemSetting = {
+    upsert: vi.fn(async () => ({})),
+  };
   return {
     storeStaff,
     staffAccount,
     employee,
+    systemSetting,
     ...overrides,
   } as any;
 }
@@ -97,6 +101,13 @@ describe('PersonMasterSyncService 未配置/未上线安全跳过', () => {
     expect(client.personMapPage).toHaveBeenNthCalledWith(1, { limit: 200 });
     expect(client.personMapPage).toHaveBeenNthCalledWith(2, { cursor: 'c1', limit: 200 });
     expect(outcome.pages).toBe(2);
+    // 对账成功结果持久化到 SystemSetting 内部键（就绪度/Setup 派生用）
+    expect(prisma.systemSetting.upsert).toHaveBeenCalledTimes(1);
+    const upsertArg = prisma.systemSetting.upsert.mock.calls[0][0];
+    expect(upsertArg.where).toEqual({ key: 'PERSON_MASTER_RECONCILE_STATE' });
+    const persisted = JSON.parse(upsertArg.create.value);
+    expect(persisted).toMatchObject({ ok: true, pages: 2, scanned: 0, manualCount: 0 });
+    expect(typeof persisted.at).toBe('string');
   });
 });
 
