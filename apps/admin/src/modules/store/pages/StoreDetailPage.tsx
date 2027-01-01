@@ -16,6 +16,7 @@ import {
   Spin,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from 'antd';
 import type { ColumnType } from 'antd/es/table';
@@ -55,6 +56,7 @@ import { ADMIN_BRAND_COLORS } from '../../../shared/theme/adminTheme';
 import { StoreForm } from '../components/StoreForm';
 import { HEALTH_SCOPE_NOTE } from '../../insight/components/StoreHealthPanel';
 import { useProfitSharingEngineStatus } from '../../settlement/useProfitSharingEngineStatus';
+import { useMasterDataModes } from '../../../shared/hooks/useMasterDataModes';
 import { MerchantBindDrawer } from '../../merchant';
 import type { LooseValue } from '../../../types/api';
 
@@ -247,6 +249,9 @@ export function StoreDetailPage() {
   });
   const store = detailQuery.data;
   const isItemcodeSynced = store?.externalId != null;
+  const { modes } = useMasterDataModes();
+  // 主数据托管（item 234）：MONO 下同步门店只读，本地手工门店可编辑
+  const isMonoLocked = modes.domains.STORE_DEALER === 'MONO' && isItemcodeSynced;
 
   // 美导查询（按门店所属经销商或全量过滤出负责本门店的美导）
   const guideStoresQuery = useQuery<GuideStoresResponse>({
@@ -488,7 +493,14 @@ export function StoreDetailPage() {
           )
         }
         banner={
-          isItemcodeSynced ? (
+          isMonoLocked ? (
+            <Alert
+              type="warning"
+              showIcon
+              message="主数据托管模式：由 Mono 同步，本页只读"
+              description="该门店由上游 Mono 主数据同步维护，MONO 模式下整行只读；请到 Mono 修改，或将主数据托管模式切回 LOCAL。"
+            />
+          ) : isItemcodeSynced ? (
             <Alert
               type="info"
               showIcon
@@ -503,9 +515,16 @@ export function StoreDetailPage() {
                 刷新
               </Button>
               <PermissionGuard permission="store:update">
-                <Button type="primary" icon={<EditOutlined />} onClick={openEditDrawer}>
-                  编辑商城扩展配置
-                </Button>
+                <Tooltip title={isMonoLocked ? '由 Mono 同步维护，只读' : undefined}>
+                  <Button
+                    type="primary"
+                    icon={<EditOutlined />}
+                    disabled={isMonoLocked}
+                    onClick={openEditDrawer}
+                  >
+                    编辑商城扩展配置
+                  </Button>
+                </Tooltip>
               </PermissionGuard>
             </Space>
           )
@@ -576,9 +595,16 @@ export function StoreDetailPage() {
                         title="美丽俱乐部商城侧扩展配置"
                         extra={
                           <PermissionGuard permission="store:update">
-                            <Button type="link" size="small" onClick={openEditDrawer}>
-                              编辑扩展配置
-                            </Button>
+                            <Tooltip title={isMonoLocked ? '由 Mono 同步维护，只读' : undefined}>
+                              <Button
+                                type="link"
+                                size="small"
+                                disabled={isMonoLocked}
+                                onClick={openEditDrawer}
+                              >
+                                编辑扩展配置
+                              </Button>
+                            </Tooltip>
                           </PermissionGuard>
                         }
                       >
@@ -1075,7 +1101,11 @@ export function StoreDetailPage() {
             message="基础档案以一物一码中台为准；建议此处重点维护活码绑定、坐标、排序与运营备注。"
           />
         )}
-        <StoreForm form={form} isEdit />
+        <StoreForm
+          form={form}
+          isEdit
+          record={store as unknown as Record<string, unknown> | undefined}
+        />
       </Drawer>
 
       {store && (

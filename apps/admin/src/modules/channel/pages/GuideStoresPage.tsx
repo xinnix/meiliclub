@@ -16,7 +16,12 @@ import {
 import type { ColumnType } from 'antd/es/table';
 import { ReloadOutlined } from '@ant-design/icons';
 import type { GuideStoresResponse } from '@meiliclub/shared';
-import { PageHeader, SourceOriginBadge, useIsEmbedded } from '../../../shared/components';
+import {
+  MasterDataModeBanner,
+  PageHeader,
+  SourceOriginBadge,
+  useIsEmbedded,
+} from '../../../shared/components';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import {
   aggregateStores,
@@ -144,6 +149,7 @@ export function GuideStoresPage() {
 
   return (
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+      <MasterDataModeBanner domain="GUIDE_STORE" style={{ marginBottom: 0, width: '100%' }} />
       {embedded ? (
         <div
           style={{

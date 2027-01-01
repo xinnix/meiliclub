@@ -75,6 +75,7 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
     renderHeader,
     renderModalContent,
     showDefaultRowActions = false,
+    hideEditRow,
     hideDeleteRow,
     autoOpenEditParam,
     embedded: embeddedProp,
@@ -459,9 +460,11 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
                     renderRowActions && showDefaultRowActions ? (
                       <Space size={4}>
                         {renderRowActions(record)}
-                        <Button type="link" size="small" onClick={() => handleEdit(record)}>
-                          编辑
-                        </Button>
+                        {!(hideEditRow?.(record) ?? false) && (
+                          <Button type="link" size="small" onClick={() => handleEdit(record)}>
+                            编辑
+                          </Button>
+                        )}
                         {!(hideDeleteRow?.(record) ?? false) && (
                           <Popconfirm
                             title="确认删除？"
@@ -477,9 +480,11 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
                       renderRowActions(record)
                     ) : (
                       <Space>
-                        <Button type="link" size="small" onClick={() => handleEdit(record)}>
-                          编辑
-                        </Button>
+                        {!(hideEditRow?.(record) ?? false) && (
+                          <Button type="link" size="small" onClick={() => handleEdit(record)}>
+                            编辑
+                          </Button>
+                        )}
                         {!(hideDeleteRow?.(record) ?? false) && (
                           <Popconfirm
                             title="确认删除？"
@@ -524,7 +529,11 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
           const formBody = renderModalContent ? (
             renderModalContent()
           ) : (
-            <FormComponent form={form} isEdit={!!editingRecord} />
+            <FormComponent
+              form={form}
+              isEdit={!!editingRecord}
+              record={(editingRecord ?? undefined) as Record<string, unknown> | undefined}
+            />
           );
 
           if (formLayoutMode === 'drawer') {

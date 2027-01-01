@@ -41,6 +41,7 @@ export interface FieldDefinition {
   required?: boolean; // 是否必填
   placeholder?: string; // 占位符
   tooltip?: string; // 提示信息
+  disabled?: boolean; // 只读/禁用该字段（如 Mono 托管字段）
 
   // 类型特定配置
   options?: SelectOption[]; // Select 选项
@@ -80,6 +81,8 @@ export interface FieldDefinition {
 export interface FormProps {
   form: FormInstance; // Antd Form 实例
   isEdit: boolean; // 编辑模式
+  /** 编辑态当前记录（只读表现/来源展示用；新建时为 undefined） */
+  record?: Record<string, unknown>;
 }
 
 /**

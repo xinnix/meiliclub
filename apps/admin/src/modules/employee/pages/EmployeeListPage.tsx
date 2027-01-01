@@ -3,7 +3,9 @@ import { Avatar, Button, Tag, Tooltip, App as AntApp } from 'antd';
 import { ProfileOutlined, SyncOutlined } from '@ant-design/icons';
 import type { ColumnType } from 'antd/es/table';
 import { useInvalidate } from '@refinedev/core';
+import { MasterDataModeBanner, SourceTag } from '../../../shared/components';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
+import { useMasterDataModes } from '../../../shared/hooks/useMasterDataModes';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { EmployeeForm } from '../components/EmployeeForm';
 import { AssignmentDrawer } from '../components/AssignmentDrawer';
@@ -15,6 +17,7 @@ interface EmployeeRecord {
   bio?: string;
   avatar?: string;
   wecomUserid: string;
+  personExtId?: number | null;
   qrUrl?: string;
   pluginConfigId?: string | null;
   maxActiveCustomers?: number | null;
@@ -32,6 +35,8 @@ interface AssignStats {
 
 export function EmployeeListPage() {
   const { message } = AntApp.useApp();
+  const { modes } = useMasterDataModes();
+  const orgMono = modes.domains.ORG_PERSON === 'MONO';
   const invalidate = useInvalidate();
   const [syncing, setSyncing] = useState(false);
   const [stats, setStats] = useState<Record<string, AssignStats>>({});
@@ -94,6 +99,17 @@ export function EmployeeListPage() {
       dataIndex: 'name',
       key: 'name',
       width: 100,
+    },
+    {
+      title: '来源',
+      key: 'source',
+      width: 120,
+      render: (_, record) => (
+        <SourceTag
+          source={record.personExtId != null ? 'mono' : 'local'}
+          externalId={record.personExtId ?? undefined}
+        />
+      ),
     },
     {
       title: '职务',
@@ -204,6 +220,7 @@ export function EmployeeListPage() {
 
   return (
     <>
+      <MasterDataModeBanner domain="ORG_PERSON" />
       <StandardListPage<EmployeeRecord>
         resource="employee"
         title="员工管理"
@@ -211,11 +228,22 @@ export function EmployeeListPage() {
         formComponent={EmployeeForm}
         formWidth={640}
         showDefaultRowActions
+        hideCreateButton={orgMono}
+        hideDeleteRow={() => orgMono}
         searchFields={[{ field: 'search', placeholder: '搜索姓名/职务' }]}
         specialActions={
-          <Button icon={<SyncOutlined />} loading={syncing} onClick={handleSyncFromWecom}>
-            从企微同步
-          </Button>
+          <Tooltip
+            title={orgMono ? '主数据托管模式：员工由 Mono 同步维护，请到 Mono 修改' : undefined}
+          >
+            <Button
+              icon={<SyncOutlined />}
+              loading={syncing}
+              disabled={orgMono}
+              onClick={handleSyncFromWecom}
+            >
+              从企微同步
+            </Button>
+          </Tooltip>
         }
         renderRowActions={(record) => (
           <Button

@@ -20,7 +20,7 @@ const SettingsTabs = () => {
   const readableDomains = useMemo(() => {
     if (isSuper) return null;
     return new Set(
-      ['base', 'channel', 'payment', 'ai', 'kf', 'rules', 'itemcode'].filter((d) =>
+      ['base', 'channel', 'payment', 'ai', 'kf', 'rules', 'itemcode', 'masterdata'].filter((d) =>
         owned.has(`setting:${d}:read`),
       ),
     );
