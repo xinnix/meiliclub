@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Prisma } from '@meiliclub/database';
 import { MarketingEngineService } from './marketing-engine.service';
 import { WELCOME_DEFAULT_CARD_KEY } from '../../wecom/services/welcome-benefit.service';
+import { WELCOME_SCENE_TEMPLATES_KEY } from '@meiliclub/shared';
 
 const EVENT = { id: 'evt1', type: 'lifecycle.friend_added', contactId: 'c1', userId: null } as any;
 
@@ -36,6 +37,9 @@ function buildDeps(overrides: Record<string, any> = {}) {
         return 'welcomeDefaultCard' in overrides
           ? overrides.welcomeDefaultCard
           : JSON.stringify({ kind: 'COUPON', couponTemplateId: 'tpl1' });
+      }
+      if (key === WELCOME_SCENE_TEMPLATES_KEY) {
+        return overrides.welcomeSceneTemplates;
       }
       return 'true';
     }),
@@ -85,6 +89,23 @@ describe('MarketingEngineService 加好友 × 券策略竞合防线', () => {
     const deps = buildDeps({
       welcomeDefaultCard: null,
       welcomeLiveCodes: [{ welcomeCard: { kind: 'COUPON', couponTemplateId: 'tpl1' } }],
+    });
+    const svc = buildEngine(deps);
+    await svc.onEventReceived(EVENT);
+    expect(deps.decisionService.decide).not.toHaveBeenCalled();
+    expect(deps.prisma.marketingRun.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'SKIPPED' }),
+      }),
+    );
+  });
+
+  it('场景模板配了券/新人礼卡 → 同样视为存在欢迎券路径（friend_added 券建议落 SKIPPED）', async () => {
+    const deps = buildDeps({
+      welcomeDefaultCard: null,
+      welcomeSceneTemplates: JSON.stringify({
+        EMPLOYEE_ONLINE: { card: { kind: 'COUPON', couponTemplateId: 'tpl1' } },
+      }),
     });
     const svc = buildEngine(deps);
     await svc.onEventReceived(EVENT);

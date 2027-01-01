@@ -7,9 +7,13 @@ import {
   DEFAULT_WELCOME_TEXT,
   LiveCodeStatus,
   parseWelcomeCardConfig,
+  parseWelcomeSceneTemplates,
   UpdateLiveCodeInput,
   WELCOME_MESSAGE_TEXT_KEY,
+  WELCOME_SCENE_TEMPLATES_KEY,
+  WELCOME_TEMPLATE_SCENES,
   type WelcomeCardConfig,
+  type WelcomeSceneTemplates,
 } from '@meiliclub/shared';
 import { SettingsService } from '../../settings/settings.service';
 import { WecomApiService } from '../../wecom/services/wecom-api.service';
@@ -292,6 +296,46 @@ export class LiveCodeService extends BaseService<'liveCode'> {
     }
     await this.settings.reload();
     this.logger.log(`加好友欢迎语文案已更新: ${text ? `${text.length} 字` : '清除（用默认模板）'}`);
+  }
+
+  /** 读场景欢迎语模板（SystemSetting WELCOME_SCENE_TEMPLATES；未配置/坏值 → 空对象） */
+  async getWelcomeSceneTemplates(): Promise<{ templates: WelcomeSceneTemplates }> {
+    return {
+      templates: parseWelcomeSceneTemplates(this.settings.get(WELCOME_SCENE_TEMPLATES_KEY)),
+    };
+  }
+
+  /** 保存场景欢迎语模板（留空的场景不落库 = 跟随全局默认）；校验卡型绑定资源后热生效 */
+  async saveWelcomeSceneTemplates(input: { templates: WelcomeSceneTemplates }): Promise<void> {
+    const normalized: WelcomeSceneTemplates = {};
+    for (const scene of WELCOME_TEMPLATE_SCENES) {
+      const tpl = input.templates?.[scene];
+      if (!tpl) continue;
+      const text = tpl.text?.trim() || null;
+      const card = tpl.card ?? null;
+      if (!text && !card) continue;
+      if (card) await this.assertWelcomeCardValid(card);
+      normalized[scene] = { text, card };
+    }
+    const payload = Object.keys(normalized).length ? JSON.stringify(normalized) : null;
+    if (payload) {
+      await this.prisma.systemSetting.upsert({
+        where: { key: WELCOME_SCENE_TEMPLATES_KEY },
+        update: { value: payload, group: 'channel' },
+        create: {
+          key: WELCOME_SCENE_TEMPLATES_KEY,
+          value: payload,
+          isSecret: false,
+          group: 'channel',
+        },
+      });
+    } else {
+      await this.prisma.systemSetting.deleteMany({
+        where: { key: WELCOME_SCENE_TEMPLATES_KEY },
+      });
+    }
+    await this.settings.reload();
+    this.logger.log(`场景欢迎语模板已更新: ${payload ?? '清除（全部跟随全局默认）'}`);
   }
 
   /** 读全局默认卡型 + 测肤卡封面；未配置/坏值返回 null（纯文本无卡口径） */

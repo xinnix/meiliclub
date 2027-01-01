@@ -20,7 +20,12 @@ import {
   WELCOME_CARD_KIND_META,
   WELCOME_MESSAGE_MAX_LENGTH,
   WELCOME_MESSAGE_VARIABLES,
+  WELCOME_SCENE_META,
+  WELCOME_TEMPLATE_SCENES,
   type WelcomeCardConfig,
+  type WelcomeSceneTemplate,
+  type WelcomeSceneTemplates,
+  type WelcomeTemplateScene,
 } from '@meiliclub/shared';
 import { useIsEmbedded } from '../../../shared/components';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
@@ -149,6 +154,57 @@ export function WelcomeSettingsPage() {
       message.error(err instanceof Error ? err.message : '保存失败');
     } finally {
       setSaving(false);
+    }
+  }
+
+  // ─── 场景欢迎语模板（SystemSetting WELCOME_SCENE_TEMPLATES）───
+  const [sceneTemplates, setSceneTemplates] = useState<WelcomeSceneTemplates>({});
+  const [sceneLoading, setSceneLoading] = useState(true);
+  const [sceneSaving, setSceneSaving] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    getTrpcClient()
+      .liveCode.getWelcomeSceneTemplates.query()
+      .then((res: { templates?: WelcomeSceneTemplates }) => {
+        setSceneTemplates(res?.templates ?? {});
+      })
+      .catch(() => message.error('场景欢迎语读取失败'))
+      .finally(() => setSceneLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function updateSceneTemplate(scene: WelcomeTemplateScene, patch: Partial<WelcomeSceneTemplate>) {
+    setSceneTemplates((prev) => ({
+      ...prev,
+      [scene]: { ...(prev[scene] ?? {}), ...patch },
+    }));
+  }
+
+  async function handleSaveScene(scene: WelcomeTemplateScene) {
+    const tpl = sceneTemplates[scene] ?? {};
+    const nextCard = tpl.card ?? null;
+    if (nextCard) {
+      const err = validateWelcomeCard(nextCard);
+      if (err) {
+        message.error(err);
+        return;
+      }
+    }
+    const nextTemplates: WelcomeSceneTemplates = {
+      ...sceneTemplates,
+      [scene]: { text: tpl.text?.trim() || null, card: nextCard },
+    };
+    setSceneSaving((s) => ({ ...s, [scene]: true }));
+    try {
+      await getTrpcClient().liveCode.saveWelcomeSceneTemplates.mutate({
+        templates: nextTemplates,
+      });
+      message.success(`${WELCOME_SCENE_META[scene].label}欢迎语已保存，加好友欢迎语实时生效`);
+      setSceneTemplates(nextTemplates);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '保存失败');
+    } finally {
+      setSceneSaving((s) => ({ ...s, [scene]: false }));
     }
   }
 
@@ -384,6 +440,113 @@ export function WelcomeSettingsPage() {
         )}
       </Card>
 
+      {/* 2.5 场景欢迎语（线上员工个人码 / 线下员工企微名片） */}
+      {WELCOME_TEMPLATE_SCENES.map((sceneKey) => {
+        const meta = WELCOME_SCENE_META[sceneKey];
+        const tpl = sceneTemplates[sceneKey] ?? {};
+        const sceneText = tpl.text ?? '';
+        const sceneCard = tpl.card ?? null;
+        const fallbackTemplate = messageText.trim() || defaultText;
+        const previewText = renderWelcomeTemplate(
+          sceneText.trim() || fallbackTemplate,
+          SAMPLE_WELCOME_VARS,
+        );
+        return (
+          <Card
+            key={sceneKey}
+            title={`场景欢迎语 · ${meta.label}`}
+            size="small"
+            loading={sceneLoading}
+            style={{ marginBottom: 16 }}
+            extra={
+              <Button
+                type="primary"
+                size="small"
+                loading={Boolean(sceneSaving[sceneKey])}
+                onClick={() => handleSaveScene(sceneKey)}
+              >
+                保存
+              </Button>
+            }
+          >
+            <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+              {meta.description}
+              。留空则使用全局默认（文案跟随上方全局欢迎语文案，卡片跟随全局默认欢迎礼）。
+            </Typography.Paragraph>
+            <Input.TextArea
+              rows={3}
+              maxLength={WELCOME_MESSAGE_MAX_LENGTH}
+              showCount
+              value={sceneText}
+              onChange={(e) => updateSceneTemplate(sceneKey, { text: e.target.value })}
+              placeholder={`留空则使用全局默认：${fallbackTemplate}`}
+            />
+            <div style={{ marginTop: 8 }}>
+              <Typography.Text type="secondary">可用变量：</Typography.Text>
+              <Space size={8} wrap style={{ marginTop: 4 }}>
+                {WELCOME_MESSAGE_VARIABLES.map((v) => (
+                  <Typography.Text key={v.key} code>{`{{${v.key}}}`}</Typography.Text>
+                ))}
+              </Space>
+            </div>
+            <div
+              style={{
+                marginTop: 8,
+                background: '#fafafa',
+                border: '1px solid #f0f0f0',
+                borderRadius: 6,
+                padding: 12,
+              }}
+            >
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                渲染预览（示例数据{sceneText.trim() ? '' : '，当前留空跟随全局默认'}）
+              </Typography.Text>
+              <Typography.Paragraph
+                style={{ marginBottom: 0, marginTop: 6, whiteSpace: 'pre-wrap' }}
+              >
+                {sceneText.trim() ? previewText : `跟随全局默认：${previewText}`}
+              </Typography.Paragraph>
+            </div>
+            <div style={{ marginTop: 12, maxWidth: 420 }}>
+              <WelcomeCardValueInput
+                value={sceneCard}
+                onChange={(v) => updateSceneTemplate(sceneKey, { card: v })}
+                unsetPlaceholder="留空跟随全局默认欢迎礼"
+              />
+            </div>
+            {sceneCard?.kind === 'PRODUCT' && !sceneCard.productId && (
+              <Alert
+                style={{ marginTop: 8 }}
+                type="warning"
+                showIcon
+                message="商品卡必须选择商品"
+              />
+            )}
+            {sceneCard?.kind === 'COUPON' && !sceneCard.couponTemplateId && (
+              <Alert
+                style={{ marginTop: 8 }}
+                type="warning"
+                showIcon
+                message="券卡必须选择兑换卡模板"
+              />
+            )}
+            {sceneCard?.kind === 'WELCOME_GIFT' && (
+              <Alert
+                style={{ marginTop: 8 }}
+                type="success"
+                showIcon
+                message={
+                  <span>
+                    新人礼卡片为该场景独立发放（不同场景各领各的礼包）；券包内容请在{' '}
+                    <Link to="/welcome-gifts">新人礼活动</Link> 管理。
+                  </span>
+                }
+              />
+            )}
+          </Card>
+        );
+      })}
+
       {/* 3. 按活码覆盖 */}
       <Card
         title="按活码覆盖"
@@ -398,7 +561,7 @@ export function WelcomeSettingsPage() {
           style={{ marginBottom: 12 }}
           type="info"
           showIcon
-          message="扫码客户按活码当前覆盖的卡型发送；未配置 = 跟随默认欢迎礼。清空覆盖即恢复跟随默认。"
+          message="扫码客户按活码当前覆盖的卡型发送；未配置 = 跟随场景欢迎语 / 全局默认欢迎礼。清空覆盖即恢复跟随。自动生成的 emp_ / ap_ 员工个人码若在此显式配置了覆盖，优先于「线上 · 员工个人码」场景模板。"
         />
         <Table<LiveCodeRecord>
           rowKey="id"

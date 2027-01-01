@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { resolveWelcomeScene, type WelcomeScene } from '@meiliclub/shared';
 import { Prisma } from '@meiliclub/database';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
@@ -109,6 +110,8 @@ export class ExternalContactService {
       }
     }
     const autoTags = liveCode?.autoTags ?? [];
+    // 欢迎语场景：emp_/ap_ 员工个人码 → EMPLOYEE_ONLINE；无 State/未命中 → DIRECT_CARD；其余命中 → DEFAULT
+    const welcomeScene = resolveWelcomeScene(state, Boolean(liveCode), Boolean(acquisitionLink));
 
     // 归属销售自动化：加好友那一刻按添加方员工建立归属（首属自动、改派人工）。
     // 仅空写：Contact 已有归属不覆盖（防踩 admin 手工改派）；未建档/停用员工保持无主（无主任务全员可见是现有设计）。
@@ -177,6 +180,7 @@ export class ExternalContactService {
               acquisitionLink,
               true,
               reassignMetadata,
+              welcomeScene,
             ),
             tags: liveCode
               ? (this.mergeAutoTags(
@@ -195,14 +199,17 @@ export class ExternalContactService {
           externalUserId,
           ownerEmployeeId: nextOwnerEmployeeId,
           utmSource: liveCode?.state ?? acquisitionLink?.customerChannel,
-          metadata: liveCode
-            ? { liveCodeId: liveCode.id }
-            : acquisitionLink
-              ? {
-                  acquisitionLinkId: acquisitionLink.id,
-                  acquisitionLinkName: acquisitionLink.linkName,
-                }
-              : undefined,
+          metadata: {
+            ...(liveCode
+              ? { liveCodeId: liveCode.id }
+              : acquisitionLink
+                ? {
+                    acquisitionLinkId: acquisitionLink.id,
+                    acquisitionLinkName: acquisitionLink.linkName,
+                  }
+                : {}),
+            welcomeScene,
+          },
           tags: liveCode
             ? (autoTags.map((t) =>
                 this.toTag(t, liveCode.id, now),
@@ -275,6 +282,7 @@ export class ExternalContactService {
           externalUserId,
           welcomeCode,
           ownerWecomUserid,
+          welcomeScene,
         })
         .catch((err) => this.logger.warn(`欢迎语发送失败（不阻断归因）: ${err.message}`));
     }
@@ -394,10 +402,12 @@ export class ExternalContactService {
     acquisitionLink: AcquisitionLinkRecord | null = null,
     clearLost = false,
     extra?: Record<string, any>,
+    welcomeScene?: WelcomeScene,
   ): Prisma.JsonObject | undefined {
-    if (!liveCode && !acquisitionLink && !clearLost && !extra) return undefined;
+    if (!liveCode && !acquisitionLink && !clearLost && !extra && !welcomeScene) return undefined;
     const next: Record<string, any> = { ...((metadata as Record<string, any>) ?? {}) };
     if (clearLost) next.lostExternalAt = null;
+    if (welcomeScene) next.welcomeScene = welcomeScene;
     if (liveCode) {
       next.liveCodeId = liveCode.id;
       next.liveCodeState = liveCode.state;

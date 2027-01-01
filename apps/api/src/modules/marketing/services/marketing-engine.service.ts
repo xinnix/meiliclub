@@ -3,7 +3,12 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { randomBytes } from 'crypto';
 import { Prisma } from '@meiliclub/database';
 import type { Event, MarketingStrategy } from '@meiliclub/database';
-import { MarketingFrequencyCapSchema, parseWelcomeCardConfig } from '@meiliclub/shared';
+import {
+  MarketingFrequencyCapSchema,
+  WELCOME_SCENE_TEMPLATES_KEY,
+  parseWelcomeCardConfig,
+  parseWelcomeSceneTemplates,
+} from '@meiliclub/shared';
 import { EVENT_RECEIVED } from '../../event/services/event.service';
 import { PointsService } from '../../points/services/points.service';
 import { SettingsService } from '../../settings/settings.service';
@@ -375,6 +380,12 @@ export class MarketingEngineService {
 
     const globalCard = parseWelcomeCardConfig(this.settings.get(WELCOME_DEFAULT_CARD_KEY));
     if (isBenefitCard(globalCard)) return true;
+    const sceneTemplates = parseWelcomeSceneTemplates(
+      this.settings.get(WELCOME_SCENE_TEMPLATES_KEY),
+    );
+    if (Object.values(sceneTemplates).some((tpl) => isBenefitCard(tpl?.card ?? null))) {
+      return true;
+    }
     const activeLiveCodes = await this.prisma.liveCode.findMany({
       where: { status: 'ACTIVE' },
       select: { welcomeCard: true },

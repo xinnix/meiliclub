@@ -1,9 +1,15 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { createHash, randomBytes } from 'crypto';
+import { Prisma } from '@meiliclub/database';
 import {
+  WELCOME_SCENE_TEMPLATES_KEY,
   parseWelcomeCardConfig,
+  parseWelcomeScene,
+  parseWelcomeSceneTemplates,
+  resolveWelcomeTemplate,
   type WelcomeCardConfig,
   type WelcomeCardKind,
+  type WelcomeScene,
 } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
@@ -89,14 +95,17 @@ export class WelcomeBenefitService {
     ownerWecomUserid?: string;
     /** 时间预算截止点（epoch ms，来自欢迎语看门狗；到达后跳过卡构建，避免拖过 20s 窗口） */
     deadlineAt?: number;
+    /** 欢迎语场景（缺省读 meta.welcomeScene，再兜底 DEFAULT） */
+    scene?: WelcomeScene;
   }): Promise<WelcomeBenefit | null> {
     const { corpId, contactId, meta, ownerWecomUserid, deadlineAt } = params;
+    const scene = parseWelcomeScene(params.scene ?? meta.welcomeScene);
     try {
       if (deadlineAt && Date.now() >= deadlineAt) {
         await this.patchSkip(contactId, meta, '欢迎福利跳过：耗时预算不足（优先发送文字欢迎语）');
         return null;
       }
-      const plan = await this.resolveCardPlan(meta);
+      const plan = await this.resolveCardPlan(meta, scene);
       // 无卡型配置（活码未覆盖且全局默认缺失）→ 纯文本无卡，常态静默不产 SKIPPED
       if (!plan.config) return null;
       switch (plan.config.kind) {
@@ -129,6 +138,7 @@ export class WelcomeBenefitService {
             config: plan.config,
             plan,
             deadlineAt,
+            scene,
           });
       }
     } catch (err: any) {
@@ -138,10 +148,14 @@ export class WelcomeBenefitService {
   }
 
   /**
-   * 卡型解析：活码 welcomeCard 显式配置优先；活码未配置/行不存在/直加 → 全局默认 WELCOME_DEFAULT_CARD。
+   * 卡型解析：活码 welcomeCard 显式配置优先；活码未配置/行不存在/直加 →
+   * 场景模板 card（WELCOME_SCENE_TEMPLATES[scene]）→ 全局默认 WELCOME_DEFAULT_CARD。
    * 解析失败（坏 JSON/坏值）按未配置处理。
    */
-  private async resolveCardPlan(meta: Record<string, any>): Promise<{
+  private async resolveCardPlan(
+    meta: Record<string, any>,
+    scene: WelcomeScene = 'DEFAULT',
+  ): Promise<{
     viaLiveCode: boolean;
     liveCode: { state: string } | null;
     config: WelcomeCardConfig | null;
@@ -156,19 +170,28 @@ export class WelcomeBenefitService {
         return {
           viaLiveCode: true,
           liveCode: { state: liveCode.state },
-          config: override ?? this.resolveGlobalDefaultCard(),
+          config: override ?? this.resolveSceneCard(scene),
         };
       }
     }
     return {
       viaLiveCode: false,
       liveCode: null,
-      config: this.resolveGlobalDefaultCard(),
+      config: this.resolveSceneCard(scene),
     };
   }
 
   private resolveGlobalDefaultCard(): WelcomeCardConfig | null {
     return parseWelcomeCardConfig(this.settings.get(WELCOME_DEFAULT_CARD_KEY));
+  }
+
+  /** 场景卡逐字段回落：场景模板 card → 全局默认卡（card=null/未配置均回落） */
+  private resolveSceneCard(scene: WelcomeScene): WelcomeCardConfig | null {
+    const templates = parseWelcomeSceneTemplates(this.settings.get(WELCOME_SCENE_TEMPLATES_KEY));
+    return resolveWelcomeTemplate(scene, templates, {
+      text: null,
+      card: this.resolveGlobalDefaultCard(),
+    }).card;
   }
 
   /** 券卡：按 WelcomeCardConfig.couponTemplateId 读 CouponTemplate 发券（上限/审计沿用原链路） */
@@ -180,26 +203,32 @@ export class WelcomeBenefitService {
     config: WelcomeCardConfig;
     plan: Awaited<ReturnType<WelcomeBenefitService['resolveCardPlan']>>;
     deadlineAt?: number;
+    scene: WelcomeScene;
   }): Promise<WelcomeBenefit | null> {
-    const { corpId, contactId, meta, ownerWecomUserid, config, plan, deadlineAt } = params;
+    const { corpId, contactId, meta, ownerWecomUserid, config, plan, deadlineAt, scene } = params;
     if (deadlineAt && Date.now() >= deadlineAt) {
       await this.patchSkip(contactId, meta, '欢迎福利跳过：耗时预算不足（优先发送文字欢迎语）');
       return null;
     }
-    if (this.couponInFlight.has(contactId)) {
-      this.logger.warn(`欢迎券发放中，跳过并发重复发放: contact=${contactId}`);
+    const inFlightKey = `${contactId}:${scene}`;
+    if (this.couponInFlight.has(inFlightKey)) {
+      this.logger.warn(`欢迎券发放中，跳过并发重复发放: contact=${contactId} scene=${scene}`);
       return null;
     }
-    this.couponInFlight.add(contactId);
+    this.couponInFlight.add(inFlightKey);
     try {
-      // 幂等闸门：同一 Contact（同一微信好友）终身只发一张欢迎券。
-      // 删好友重加会清 welcomeStatus 但保留 welcomeCoupon*；FAILED 重试也会再次进入本方法。
-      if (this.hasIssuedWelcomeInMeta(meta)) {
+      // 幂等闸门：按场景维度隔离（同一 Contact 同场景终身只发一张欢迎券；不同场景可各发一张）。
+      // 兼容旧记录（无 welcomeSceneCoupons 时按旧顶层 welcomeCoupon* 视为已发，老客不重发）。
+      // 删好友重加会清 welcomeStatus 但保留欢迎券字段；FAILED 重试也会再次进入本方法。
+      const record = this.getSceneCouponRecord(meta, scene);
+      if (record) {
         // 旧版本先建券再 buildCard：素材失败会留下「券已发但无卡」且被闸门终身锁死纯文本。
-        // 未成功出过卡（无 welcomeBenefitCardAt）的已发券记录允许复用原 token 重新出卡（不重复发券）；
+        // 未成功出过卡（无 cardAt）的已发券记录允许复用原 token 重新出卡（不重复发券）；
         // 已成功出过卡的保持原口径直接跳过（删好友重加不再重复推卡）。
-        if (typeof meta.welcomeCouponToken !== 'string' || meta.welcomeBenefitCardAt) {
-          this.logger.log(`欢迎券已发放，跳过重复发放（metadata）: contact=${contactId}`);
+        if (!record.token || record.cardAt) {
+          this.logger.log(
+            `欢迎券已发放，跳过重复发放（metadata）: contact=${contactId} scene=${scene}`,
+          );
           return null;
         }
         return await this.rebuildCardForIssuedCoupon({
@@ -208,22 +237,21 @@ export class WelcomeBenefitService {
           meta,
           config,
           deadlineAt,
+          scene,
+          token: record.token,
         });
       }
-      // 兜底查 DB：metadata 回写失败/缺失时，按 Contact + 欢迎来源标识识别已发过
+      // 兜底查 DB：metadata 回写失败/缺失时，按 Contact + 场景来源标识识别已发过
       const existing = await this.prisma.coupon.findFirst({
         where: {
           contactId,
-          OR: [
-            { issuedByMemberUserid: { startsWith: 'welcome_default:' } },
-            { issuedByMemberUserid: { startsWith: 'livecode:' } },
-          ],
+          OR: this.buildDbIssuedOr(scene),
         },
         select: { id: true },
       });
       if (existing) {
         this.logger.log(
-          `欢迎券已发放，跳过重复发放（DB）: contact=${contactId} coupon=${existing.id}`,
+          `欢迎券已发放，跳过重复发放（DB）: contact=${contactId} scene=${scene} coupon=${existing.id}`,
         );
         return null;
       }
@@ -256,9 +284,7 @@ export class WelcomeBenefitService {
       }
 
       const liveCodeState = plan.viaLiveCode ? plan.liveCode?.state : undefined;
-      const source = liveCodeState
-        ? `livecode:${liveCodeState}`
-        : `welcome_default:${ownerWecomUserid ?? 'direct'}`;
+      const source = this.buildCouponSource(scene, liveCodeState, ownerWecomUserid);
       const productName = template.product?.name ?? template.name;
       const title = config.title ?? `专属好礼：${productName || '新人福利'}`;
 
@@ -289,13 +315,24 @@ export class WelcomeBenefitService {
         issuedByMemberUserid: source,
       });
 
+      const cardAt = new Date().toISOString();
+      const sceneCoupons = isPlainRecord(meta.welcomeSceneCoupons)
+        ? { ...meta.welcomeSceneCoupons }
+        : {};
+      sceneCoupons[scene] = {
+        couponId: coupon.id,
+        token: coupon.token,
+        templateId: template.id,
+        cardAt,
+      };
       Object.assign(meta, {
+        welcomeSceneCoupons: sceneCoupons,
         welcomeBenefitStatus: 'ISSUED',
         welcomeCouponId: coupon.id,
         welcomeCouponToken: coupon.token,
         welcomeCouponTemplateId: template.id,
         // 已成功出卡标记：后续重加/重试直接命中幂等闸门跳过，不再尝试重新出卡
-        welcomeBenefitCardAt: new Date().toISOString(),
+        welcomeBenefitCardAt: cardAt,
       });
       await this.prisma.contact
         .update({ where: { id: contactId }, data: { metadata: { ...meta } } })
@@ -312,7 +349,7 @@ export class WelcomeBenefitService {
         card: { ...media, page: `pages/coupon/redeem.html?token=${coupon.token}` },
       };
     } finally {
-      this.couponInFlight.delete(contactId);
+      this.couponInFlight.delete(inFlightKey);
     }
   }
 
@@ -327,9 +364,10 @@ export class WelcomeBenefitService {
     meta: Record<string, any>;
     config: WelcomeCardConfig;
     deadlineAt?: number;
+    scene: WelcomeScene;
+    token: string;
   }): Promise<WelcomeBenefit | null> {
-    const { corpId, contactId, meta, config, deadlineAt } = params;
-    const token = meta.welcomeCouponToken as string;
+    const { corpId, contactId, meta, config, deadlineAt, scene, token } = params;
     const coupon = await this.prisma.coupon.findUnique({
       where: { token },
       select: { id: true, token: true, templateId: true, status: true, expireAt: true },
@@ -367,7 +405,21 @@ export class WelcomeBenefitService {
       );
       return null;
     }
-    meta.welcomeBenefitCardAt = new Date().toISOString();
+    const cardAt = new Date().toISOString();
+    const sceneCoupons = isPlainRecord(meta.welcomeSceneCoupons)
+      ? { ...meta.welcomeSceneCoupons }
+      : {};
+    sceneCoupons[scene] = {
+      couponId: coupon.id,
+      token: coupon.token,
+      templateId: coupon.templateId,
+      ...(isPlainRecord(sceneCoupons[scene]) ? sceneCoupons[scene] : {}),
+      cardAt,
+    };
+    meta.welcomeSceneCoupons = sceneCoupons;
+    if (!meta.welcomeCouponToken || meta.welcomeCouponToken === coupon.token) {
+      meta.welcomeBenefitCardAt = cardAt;
+    }
     await this.prisma.contact
       .update({ where: { id: contactId }, data: { metadata: { ...meta } } })
       .catch((err: Error) =>
@@ -379,11 +431,68 @@ export class WelcomeBenefitService {
     return { kind: 'COUPON', productName, card };
   }
 
-  /** metadata 已出现欢迎券发放痕迹（token/id/ISSUED 任一）即视为已发过 */
+  /** metadata 已出现欢迎券发放痕迹（token/id/ISSUED 任一）即视为已发过（旧顶层键，兼容历史记录） */
   private hasIssuedWelcomeInMeta(meta: Record<string, any>): boolean {
     return Boolean(
       meta.welcomeCouponToken || meta.welcomeCouponId || meta.welcomeBenefitStatus === 'ISSUED',
     );
+  }
+
+  /**
+   * 场景券已发记录：
+   * - 有新格式 welcomeSceneCoupons → 仅按 scene 命中（不同场景互不阻断）；
+   * - 无新格式（历史存量记录，旧顶层键不含 scene）→ 视为已发，老客任何场景均不重发。
+   */
+  private getSceneCouponRecord(
+    meta: Record<string, any>,
+    scene: WelcomeScene,
+  ): { token?: string; cardAt?: string } | null {
+    if (isPlainRecord(meta.welcomeSceneCoupons)) {
+      const rec = (meta.welcomeSceneCoupons as Record<string, any>)[scene];
+      if (!isPlainRecord(rec)) return null;
+      return {
+        token: typeof rec.token === 'string' ? rec.token : undefined,
+        cardAt: typeof rec.cardAt === 'string' ? rec.cardAt : undefined,
+      };
+    }
+    if (this.hasIssuedWelcomeInMeta(meta)) {
+      return {
+        token: typeof meta.welcomeCouponToken === 'string' ? meta.welcomeCouponToken : undefined,
+        cardAt:
+          typeof meta.welcomeBenefitCardAt === 'string' ? meta.welcomeBenefitCardAt : undefined,
+      };
+    }
+    return null;
+  }
+
+  /** 券来源审计标记：DEFAULT 沿用旧格式；新场景加 welcome_scene:{scene}: 前缀便于按场景隔离 */
+  private buildCouponSource(
+    scene: WelcomeScene,
+    liveCodeState: string | undefined,
+    ownerWecomUserid: string | undefined,
+  ): string {
+    const base = liveCodeState
+      ? `livecode:${liveCodeState}`
+      : `welcome_default:${ownerWecomUserid ?? 'direct'}`;
+    return scene === 'DEFAULT' ? base : `welcome_scene:${scene}:${base}`;
+  }
+
+  /** DB 兜底按场景匹配欢迎来源券：本场景标记 + 无场景前缀的历史券（老客不重发） */
+  private buildDbIssuedOr(scene: WelcomeScene): Prisma.CouponWhereInput[] {
+    const legacyOr: Prisma.CouponWhereInput[] = [
+      { issuedByMemberUserid: { startsWith: 'welcome_default:' } },
+      { issuedByMemberUserid: { startsWith: 'livecode:' } },
+    ];
+    if (scene === 'DEFAULT') return legacyOr;
+    return [
+      { issuedByMemberUserid: { startsWith: `welcome_scene:${scene}:` } },
+      {
+        AND: [
+          { OR: legacyOr },
+          { NOT: { issuedByMemberUserid: { startsWith: 'welcome_scene:' } } },
+        ],
+      },
+    ];
   }
 
   /**
@@ -695,6 +804,10 @@ export class WelcomeBenefitService {
     }
     throw lastErr;
   }
+}
+
+function isPlainRecord(v: unknown): v is Record<string, any> {
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 }
 
 /** 企微卡标题 ≤64 字节（UTF-8）；按字节预算截断，不劈开多字节字符 */

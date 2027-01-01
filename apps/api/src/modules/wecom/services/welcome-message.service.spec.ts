@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_WELCOME_TEXT, WELCOME_MESSAGE_TEXT_KEY } from '@meiliclub/shared';
+import {
+  DEFAULT_WELCOME_TEXT,
+  WELCOME_MESSAGE_TEXT_KEY,
+  WELCOME_SCENE_TEMPLATES_KEY,
+} from '@meiliclub/shared';
 import { WELCOME_TIMING, WelcomeMessageService } from './welcome-message.service';
 
 const TIMING_DEFAULTS = { ...WELCOME_TIMING };
@@ -392,6 +396,95 @@ describe('WelcomeMessageService 固定文案欢迎语', () => {
       if (expected) expect(content).toContain(expected);
       else expect(content).not.toContain('点击下方卡片');
     }
+  });
+
+  it('场景模板文案优先：EMPLOYEE_ONLINE 用场景文案，场景只配卡回落全局文案', async () => {
+    const sceneTemplates = JSON.stringify({
+      EMPLOYEE_ONLINE: { text: '线上欢迎 {{nickname}}，来自 {{channel}}', card: null },
+      DIRECT_CARD: { text: null, card: { kind: 'WELCOME_GIFT', welcomeGiftPackId: 'pack-line' } },
+    });
+    // 线上场景：用场景文案
+    const onlineDeps = buildDeps({
+      template: '全局文案',
+      settings: { [WELCOME_SCENE_TEMPLATES_KEY]: sceneTemplates },
+    });
+    await createService(onlineDeps).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+      welcomeScene: 'EMPLOYEE_ONLINE',
+    });
+    expect(onlineDeps.wecomApi.sendWelcomeMsg.mock.calls[0][1].content).toBe(
+      '线上欢迎 莉莉，来自 618 包裹卡',
+    );
+    // 场景写入 metadata + 透传给福利服务
+    expect(lastPatch(onlineDeps).welcomeScene).toBe('EMPLOYEE_ONLINE');
+    expect(onlineDeps.benefitService.issueForContact).toHaveBeenCalledWith(
+      expect.objectContaining({ scene: 'EMPLOYEE_ONLINE' }),
+    );
+
+    // 线下场景：只配了卡 → 文案回落全局
+    const directDeps = buildDeps({
+      template: '全局文案',
+      settings: { [WELCOME_SCENE_TEMPLATES_KEY]: sceneTemplates },
+    });
+    await createService(directDeps).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+      welcomeScene: 'DIRECT_CARD',
+    });
+    expect(directDeps.wecomApi.sendWelcomeMsg.mock.calls[0][1].content).toBe('全局文案');
+    expect(lastPatch(directDeps).welcomeScene).toBe('DIRECT_CARD');
+    expect(directDeps.benefitService.issueForContact).toHaveBeenCalledWith(
+      expect.objectContaining({ scene: 'DIRECT_CARD' }),
+    );
+  });
+
+  it('场景未配置 / DEFAULT → 回落全局文案（现状不变）', async () => {
+    const sceneTemplates = JSON.stringify({
+      EMPLOYEE_ONLINE: { text: '线上文案', card: null },
+    });
+    const depsDirect = buildDeps({
+      template: '全局文案',
+      settings: { [WELCOME_SCENE_TEMPLATES_KEY]: sceneTemplates },
+    });
+    await createService(depsDirect).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+      welcomeScene: 'DIRECT_CARD',
+    });
+    expect(depsDirect.wecomApi.sendWelcomeMsg.mock.calls[0][1].content).toBe('全局文案');
+
+    const depsDefault = buildDeps({
+      template: '全局文案',
+      settings: { [WELCOME_SCENE_TEMPLATES_KEY]: sceneTemplates },
+    });
+    await createService(depsDefault).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+    });
+    expect(depsDefault.wecomApi.sendWelcomeMsg.mock.calls[0][1].content).toBe('全局文案');
+    expect(lastPatch(depsDefault).welcomeScene).toBe('DEFAULT');
+  });
+
+  it('场景文案为空 → 全局也未配置则回落 DEFAULT_WELCOME_TEXT', async () => {
+    const deps = buildDeps({
+      settings: {
+        [WELCOME_SCENE_TEMPLATES_KEY]: JSON.stringify({
+          EMPLOYEE_ONLINE: { text: '  ', card: null },
+        }),
+      },
+    });
+    await createService(deps).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+      welcomeScene: 'EMPLOYEE_ONLINE',
+    });
+    expect(deps.wecomApi.sendWelcomeMsg.mock.calls[0][1].content).toBe(DEFAULT_WELCOME_TEXT);
   });
 
   it('同进程并发重复回调（in-flight）→ 只发一次', async () => {
