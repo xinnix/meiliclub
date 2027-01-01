@@ -10,6 +10,7 @@ import {
   getEmployeeService,
   getAdvisorAssignService,
   getChannelBindingService,
+  getMasterDataGuardService,
 } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 import {
@@ -20,6 +21,32 @@ import {
   staffPointsAccountsQuerySchema,
   staffPointsLedgersQuerySchema,
 } from './staff-wallet.queries';
+
+/**
+ * 主数据托管（item 234）：ORG_PERSON 域 MONO 时的写保护口径。
+ * - 允许本地修改的补充字段（白名单）；
+ * - Mono 管辖字段：请求携带且相对现有行发生变化时拒绝 MASTER_DATA_READONLY（未提交/未变化放行）。
+ */
+const EMPLOYEE_LOCAL_UPDATE_FIELDS = new Set([
+  'bio',
+  'avatar',
+  'skills',
+  'sort',
+  'maxActiveCustomers',
+  'acceptingNew',
+  'qrUrl',
+  'contactWayConfigId',
+  'pluginConfigId',
+]);
+const EMPLOYEE_MONO_UPDATE_FIELDS = [
+  'name',
+  'phone',
+  'wecomUserid',
+  'personExtId',
+  'title',
+  'wecomDeptId',
+  'isActive',
+] as const;
 
 const listQuerySchema = z
   .object({
@@ -71,6 +98,8 @@ export const employeeRouter = router({
   create: permissionProcedure('employee', 'create')
     .input(z.object({ data: CreateEmployeeSchema }))
     .mutation(async ({ ctx, input }) => {
+      // MONO 下员工由 Mono 同步维护，禁止后台新建（LOCAL 不变）
+      getMasterDataGuardService().assertDomainEditable('ORG_PERSON', 'create');
       return ctx.prisma.employee.create({
         data: {
           ...input.data,
@@ -83,12 +112,50 @@ export const employeeRouter = router({
   update: permissionProcedure('employee', 'update')
     .input(z.object({ id: z.string(), data: UpdateEmployeeSchema }))
     .mutation(async ({ ctx, input }) => {
-      // 企微 userid 变更 → 清空三个投递缓存（二维码/二维码 config_id/插件 config_id），
-      // 下次小程序查询时按新 userid 重新生成（advisor-assignment-plan §9.3）
-      const invalidate =
-        input.data.wecomUserid !== undefined
+      const guard = getMasterDataGuardService();
+      let changedWecomUserid = input.data.wecomUserid !== undefined;
+      if (guard.isMono('ORG_PERSON')) {
+        const payload = input.data as Record<string, unknown>;
+        const existing = await ctx.prisma.employee.findUnique({
+          where: { id: input.id },
+          select: {
+            name: true,
+            phone: true,
+            wecomUserid: true,
+            personExtId: true,
+            title: true,
+            wecomDeptId: true,
+            isActive: true,
+          },
+        });
+        if (existing) {
+          const changedMonoFields = EMPLOYEE_MONO_UPDATE_FIELDS.filter(
+            (field) => payload[field] !== undefined && payload[field] !== existing[field],
+          );
+          if (changedMonoFields.length > 0) {
+            throw guard.readonlyError('ORG_PERSON', { action: 'update' });
+          }
+          changedWecomUserid =
+            input.data.wecomUserid !== undefined && input.data.wecomUserid !== existing.wecomUserid;
+        }
+        // 仅允许本地白名单字段落库；未变化的 mono 字段即便随表单提交也保持原值
+        const localData: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(payload)) {
+          if (EMPLOYEE_LOCAL_UPDATE_FIELDS.has(key)) localData[key] = value;
+        }
+        const invalidate = changedWecomUserid
           ? { qrUrl: null, contactWayConfigId: null, pluginConfigId: null }
           : {};
+        return ctx.prisma.employee.update({
+          where: { id: input.id },
+          data: { ...localData, ...invalidate, updatedById: ctx.user?.id },
+        });
+      }
+      // 企微 userid 变更 → 清空三个投递缓存（二维码/二维码 config_id/插件 config_id），
+      // 下次小程序查询时按新 userid 重新生成（advisor-assignment-plan §9.3）
+      const invalidate = changedWecomUserid
+        ? { qrUrl: null, contactWayConfigId: null, pluginConfigId: null }
+        : {};
       return ctx.prisma.employee.update({
         where: { id: input.id },
         data: { ...input.data, ...invalidate, updatedById: ctx.user?.id },
@@ -98,12 +165,16 @@ export const employeeRouter = router({
   delete: permissionProcedure('employee', 'delete')
     .input(z.object({ id: z.string() }))
     .mutation(async ({ ctx, input }) => {
+      getMasterDataGuardService().assertDomainEditable('ORG_PERSON', 'delete');
       return ctx.prisma.employee.delete({ where: { id: input.id } });
     }),
 
   deleteMany: permissionProcedure('employee', 'delete')
     .input(z.object({ ids: z.array(z.string()) }))
     .mutation(async ({ ctx, input }) => {
+      getMasterDataGuardService().assertDomainEditable('ORG_PERSON', 'deleteMany', {
+        conflictIds: input.ids,
+      });
       return ctx.prisma.employee.deleteMany({ where: { id: { in: input.ids } } });
     }),
 
@@ -111,6 +182,7 @@ export const employeeRouter = router({
   syncFromWecom: permissionProcedure('employee', 'create')
     .input(z.object({}).optional())
     .mutation(async ({ ctx }) => {
+      getMasterDataGuardService().assertDomainEditable('ORG_PERSON', 'syncFromWecom');
       return getEmployeeService().syncFromWecom(ctx.user?.id);
     }),
 
@@ -118,6 +190,7 @@ export const employeeRouter = router({
   syncPhonesFromWecom: permissionProcedure('employee', 'update')
     .input(z.object({}).optional())
     .mutation(async () => {
+      getMasterDataGuardService().assertDomainEditable('ORG_PERSON', 'syncPhonesFromWecom');
       return getEmployeeService().syncPhonesFromWecom();
     }),
 

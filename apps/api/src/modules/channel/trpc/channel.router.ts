@@ -18,6 +18,7 @@ import {
   getEmployeeService,
   getChannelGuideStoresService,
   getBeauticianHandoverService,
+  getMasterDataGuardService,
 } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 
@@ -114,14 +115,25 @@ export const channelRouter = router({
   /** 从企微通讯录同步员工手机号（缺失/失败在报表里可见） */
   syncEmployeePhones: permissionProcedure('channel', 'update')
     .input(emptyInput)
-    .mutation(() => getEmployeeService().syncPhonesFromWecom()),
+    .mutation(() => {
+      getMasterDataGuardService().assertDomainEditable('ORG_PERSON', 'syncEmployeePhones');
+      return getEmployeeService().syncPhonesFromWecom();
+    }),
 
   /** 员工手机号手工维护（配对钥匙；null = 清空） */
   updateEmployeePhone: permissionProcedure('channel', 'update')
     .input(UpdateEmployeePhoneSchema)
-    .mutation(({ input }) =>
-      getChannelPairingService().setEmployeePhone(input.employeeId, input.phone),
-    ),
+    .mutation(({ input }) => {
+      // 手机号属主数据身份属性（ORG_PERSON），同时参与门店美容师配对钥匙（STORE_DEALER）
+      const guard = getMasterDataGuardService();
+      if (guard.isMono('ORG_PERSON')) {
+        throw guard.readonlyError('ORG_PERSON', { action: 'updateEmployeePhone' });
+      }
+      if (guard.isMono('STORE_DEALER')) {
+        throw guard.readonlyError('STORE_DEALER', { action: 'updateEmployeePhone' });
+      }
+      return getChannelPairingService().setEmployeePhone(input.employeeId, input.phone);
+    }),
 
   // ─── 企微部门 ↔ 门店映射（区域码强化；批量活码的归属依据）───
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CreateStoreSchema, UpdateStoreSchema } from '@meiliclub/shared';
-import { router, permissionProcedure } from '../../../trpc/trpc';
+import { router, permissionProcedure, getMasterDataGuardService } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 
 const listQuerySchema = z
@@ -253,6 +253,17 @@ export const storeRouter = router({
   update: permissionProcedure('store', 'update')
     .input(z.object({ id: z.string(), data: UpdateStoreSchema }))
     .mutation(async ({ ctx, input }) => {
+      // 主数据托管（item 234）：MONO 下同步门店（externalId 非空）整行只读；本地手工门店放行
+      const guard = getMasterDataGuardService();
+      if (guard.isMono('STORE_DEALER')) {
+        const existing = await ctx.prisma.store.findUnique({
+          where: { id: input.id },
+          select: { externalId: true },
+        });
+        if (existing?.externalId != null) {
+          throw guard.readonlyError('STORE_DEALER', { action: 'update', conflictIds: [input.id] });
+        }
+      }
       return ctx.prisma.store.update({ where: { id: input.id }, data: input.data });
     }),
 
@@ -260,6 +271,16 @@ export const storeRouter = router({
   delete: permissionProcedure('store', 'delete')
     .input(z.object({ id: z.string() }))
     .mutation(async ({ ctx, input }) => {
+      const guard = getMasterDataGuardService();
+      if (guard.isMono('STORE_DEALER')) {
+        const existing = await ctx.prisma.store.findUnique({
+          where: { id: input.id },
+          select: { externalId: true },
+        });
+        if (existing?.externalId != null) {
+          throw guard.readonlyError('STORE_DEALER', { action: 'delete', conflictIds: [input.id] });
+        }
+      }
       return ctx.prisma.store.update({
         where: { id: input.id },
         data: { deletedAt: new Date(), status: 'INACTIVE' },
@@ -269,6 +290,19 @@ export const storeRouter = router({
   deleteMany: permissionProcedure('store', 'delete')
     .input(z.object({ ids: z.array(z.string()) }))
     .mutation(async ({ ctx, input }) => {
+      const guard = getMasterDataGuardService();
+      if (guard.isMono('STORE_DEALER')) {
+        const synced = await ctx.prisma.store.findMany({
+          where: { id: { in: input.ids }, externalId: { not: null } },
+          select: { id: true },
+        });
+        if (synced.length > 0) {
+          throw guard.readonlyError('STORE_DEALER', {
+            action: 'deleteMany',
+            conflictIds: synced.map((s) => s.id),
+          });
+        }
+      }
       return ctx.prisma.store.updateMany({
         where: { id: { in: input.ids } },
         data: { deletedAt: new Date(), status: 'INACTIVE' },

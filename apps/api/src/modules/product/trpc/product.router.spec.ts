@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { productRouter } from './product.router';
-import { setInventoryService } from '../../../trpc/trpc';
+import { setInventoryService, setMasterDataGuardService } from '../../../trpc/trpc';
+import { MasterDataGuardService } from '../../masterdata/master-data-guard.service';
 import { InventoryService } from '../services/inventory.service';
 
 function createCaller(overrides: Record<string, any> = {}) {
@@ -24,6 +25,8 @@ function createCaller(overrides: Record<string, any> = {}) {
     $transaction: vi.fn(async (fn: any) => fn(prisma)),
   };
   setInventoryService(new InventoryService(prisma, undefined));
+  // 默认 LOCAL：主数据托管未启用，旧行为零影响
+  setMasterDataGuardService(new MasterDataGuardService({ get: () => undefined } as any));
   const caller = productRouter.createCaller({
     prisma,
     user: {

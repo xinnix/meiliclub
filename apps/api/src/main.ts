@@ -18,6 +18,7 @@ import { WecomApiService } from './modules/wecom/services/wecom-api.service';
 import { OneidMergeService } from './modules/wecom/services/oneid-merge.service';
 import { EventService } from './modules/event/services/event.service';
 import { SettingsService } from './modules/settings/settings.service';
+import { MasterDataGuardService } from './modules/masterdata/master-data-guard.service';
 import { SettingsModule } from './modules/settings/settings.module';
 import { ItemcodeDictSyncService } from './modules/itemcode/services/itemcode-dict-sync.service';
 import { ItemcodeClientService } from './modules/itemcode/services/itemcode-client.service';
@@ -47,6 +48,7 @@ import {
   setOneidMergeService,
   setEventService,
   setSettingsService,
+  setMasterDataGuardService,
   setItemcodeDictSyncService,
   setItemcodeClientService,
   setPersonMasterSyncService,
@@ -276,6 +278,7 @@ async function bootstrap() {
   // 显式从 SettingsModule 取（strict: true），不再依赖 app.get() 取「最后注册 provider」的隐式顺序。
   const settingsService = app.select(SettingsModule).get(SettingsService, { strict: true });
   setSettingsService(settingsService);
+  setMasterDataGuardService(app.get(MasterDataGuardService));
   setItemcodeDictSyncService(app.get(ItemcodeDictSyncService));
   setItemcodeClientService(app.get(ItemcodeClientService));
   setPersonMasterSyncService(app.get(PersonMasterSyncService));

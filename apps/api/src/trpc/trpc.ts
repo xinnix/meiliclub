@@ -11,6 +11,7 @@ import { WecomApiService } from '../modules/wecom/services/wecom-api.service';
 import { OneidMergeService } from '../modules/wecom/services/oneid-merge.service';
 import { EventService } from '../modules/event/services/event.service';
 import { SettingsService } from '../modules/settings/settings.service';
+import { MasterDataGuardService } from '../modules/masterdata/master-data-guard.service';
 import { ItemcodeDictSyncService } from '../modules/itemcode/services/itemcode-dict-sync.service';
 import { PointsService } from '../modules/points/services/points.service';
 import { MembershipService } from '../modules/points/services/membership.service';
@@ -84,6 +85,7 @@ let areaCodeServiceInstance: AreaCodeService | null = null;
 let storeGroupCodeServiceInstance: StoreGroupCodeService | null = null;
 let acquisitionLinkServiceInstance: AcquisitionLinkService | null = null;
 let settingsServiceInstance: SettingsService | null = null;
+let masterDataGuardServiceInstance: MasterDataGuardService | null = null;
 let redisServiceInstance: RedisService | null = null;
 let knowledgeServiceInstance: KnowledgeService | null = null;
 let knowledgeDocServiceInstance: KnowledgeDocService | null = null;
@@ -526,6 +528,19 @@ export const setSettingsService = (service: SettingsService) => {
   settingsServiceInstance = service;
 };
 
+export const setMasterDataGuardService = (service: MasterDataGuardService) => {
+  masterDataGuardServiceInstance = service;
+};
+
+export const getMasterDataGuardService = (): MasterDataGuardService => {
+  if (!masterDataGuardServiceInstance) {
+    throw new Error(
+      'MasterDataGuardService 未注册（应在 main.ts 启动时通过 setMasterDataGuardService 注入）',
+    );
+  }
+  return masterDataGuardServiceInstance;
+};
+
 // ============================================
 // 一物一码对接（modules/itemcode）
 // ============================================
@@ -865,14 +880,18 @@ const fileUrlAssemblyMiddleware = t.middleware(async ({ next }) => {
 });
 
 // Business error middleware: catches BusinessException and converts to TRPCError
+// tRPC v11 的 next() 返回结果对象（不抛出异常），因此按 result.ok + result.error(.cause) 转换；
+// 否则 BusinessException 会被 tRPC 兜底成 500 INTERNAL_SERVER_ERROR（丢失 409/400 等业务状态码）。
 const businessErrorMiddleware = t.middleware(async ({ next }) => {
-  try {
-    return await next();
-  } catch (error) {
-    const trpcError = businessExceptionToTRPCError(error);
+  const result = await next();
+  const error = (result as { ok: boolean; error?: unknown }).error;
+  if (!result.ok && error !== undefined) {
+    const trpcError =
+      businessExceptionToTRPCError(error) ??
+      businessExceptionToTRPCError((error as { cause?: unknown } | null)?.cause);
     if (trpcError) throw trpcError;
-    throw error;
   }
+  return result;
 });
 
 export const publicProcedure = t.procedure
