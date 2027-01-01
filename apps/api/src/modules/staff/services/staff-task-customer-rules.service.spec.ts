@@ -337,7 +337,11 @@ describe('staff.deactivated 即时失效（收件箱直处理 + exchange 拒绝�
       itemcodeEvent,
       staffAccount,
       storeStaff: { updateMany: vi.fn(async () => ({ count: 1 })) },
-      employee: { updateMany: vi.fn(async () => ({ count: 1 })) },
+      employee: {
+        findMany: vi.fn(async () => []),
+        updateMany: vi.fn(async () => ({ count: 1 })),
+      },
+      liveCode: { findMany: vi.fn(async () => []), update: vi.fn(async () => ({})) },
     };
     const rules: any = { process: vi.fn(async () => ({ action: 'CREATE', matched: true })) };
     const session: any = new StaffSessionService(
@@ -353,6 +357,8 @@ describe('staff.deactivated 即时失效（收件箱直处理 + exchange 拒绝�
       session,
       { creditFromEvent: vi.fn() } as never, // D5-A 员工积分服务（本 spec 不触达）
       { applyProjection: vi.fn() } as never, // P1 org.projection 服务（本 spec 不触达）
+      { get: vi.fn(() => undefined) } as never, // 平台参数（本 spec 不触达清理远端调用）
+      { getAccessToken: vi.fn(), delContactWay: vi.fn() } as never, // 企微 API（本 spec 不触达）
     );
     return { inbox, session, prisma, rows, staffAccount, rules };
   };
@@ -377,7 +383,7 @@ describe('staff.deactivated 即时失效（收件箱直处理 + exchange 拒绝�
     expect(rows[0].status).toBe('PROCESSED');
   });
 
-  it('缺 staffExtId → DEAD_LETTER（终态 4xx，不重试）', async () => {
+  it('无任何身份键（空载荷）→ DEAD_LETTER（终态 4xx，不重试）', async () => {
     const { inbox, rows } = buildInbox();
     const out = await inbox.receive({
       eventId: 'evt_deact_bad',
@@ -386,6 +392,18 @@ describe('staff.deactivated 即时失效（收件箱直处理 + exchange 拒绝�
     });
     expect(out.status).toBe('dead_letter');
     expect(rows[0].status).toBe('DEAD_LETTER');
+  });
+
+  it('无 staffExtId 新载荷（仅 personExtId）→ 跳过 StaffAccount 停用，仍 PROCESSED', async () => {
+    const { inbox, staffAccount, rows } = buildInbox();
+    const out = await inbox.receive({
+      eventId: 'evt_deact_person',
+      type: OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED,
+      payload: { brandId: 1, phone: 'x', personExtId: 501 } as never,
+    });
+    expect(out).toMatchObject({ status: 'processed', outcome: 'DEACTIVATED' });
+    expect(staffAccount.updateMany).not.toHaveBeenCalled();
+    expect(rows[0].status).toBe('PROCESSED');
   });
 
   it('会话守卫：isActive=false 的影子行 → getSessionAccount 返回 null（401）', async () => {

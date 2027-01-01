@@ -18,7 +18,9 @@ function event(over: Record<string, unknown> = {}) {
   });
 }
 
-function setup() {
+const CRED = { WX_WORK_CORP_ID: 'corp', WX_WORK_SECRET: 'sec' };
+
+function setup(settingsValues: Record<string, string> = CRED) {
   const rows: any[] = [];
   const itemcodeEvent = {
     findUnique: vi.fn(
@@ -39,7 +41,22 @@ function setup() {
   const session: any = { deactivateByStaffExtId: vi.fn(async () => true) };
   const points: any = { creditFromEvent: vi.fn(async () => ({ status: 'credited' })) };
   const storeStaff = { updateMany: vi.fn(async () => ({ count: 1 })) };
-  const employee = { updateMany: vi.fn(async () => ({ count: 1 })) };
+  const employee = {
+    findMany: vi.fn(async () => [] as Array<{ wecomUserid: string }>),
+    updateMany: vi.fn(async () => ({ count: 1 })),
+  };
+  const liveCode = {
+    findMany: vi.fn(
+      async (_args?: unknown) =>
+        [] as Array<{ id: string; state: string; contactWayConfigId: string }>,
+    ),
+    update: vi.fn(async () => ({})),
+  };
+  const settings: any = { get: vi.fn((key: string) => settingsValues[key]) };
+  const wecomApi: any = {
+    getAccessToken: vi.fn(async () => 'TK'),
+    delContactWay: vi.fn(async () => ({ errcode: 0 })),
+  };
   const orgProjection = {
     applyProjection: vi.fn(async (..._args: any[]) => ({
       revision: '20261231-001',
@@ -49,12 +66,23 @@ function setup() {
       conflicts: [],
     })),
   };
-  const prisma: any = { itemcodeEvent, storeStaff, employee };
+  const prisma: any = { itemcodeEvent, storeStaff, employee, liveCode };
   return {
-    service: new ItemcodeEventInboxService(prisma, rules, session, points, orgProjection as any),
+    service: new ItemcodeEventInboxService(
+      prisma,
+      rules,
+      session,
+      points,
+      orgProjection as any,
+      settings,
+      wecomApi,
+    ),
     itemcodeEvent,
     storeStaff,
     employee,
+    liveCode,
+    settings,
+    wecomApi,
     rules,
     session,
     points,
@@ -401,6 +429,266 @@ describe('ItemcodeEventInboxService（staff.deactivated 扩展键自动停用）
     rows[0].status = 'DEAD_LETTER';
     const out = await service.replay('evt_deact_rep');
     expect(out).toMatchObject({ status: 'processed', outcome: 'DEACTIVATED' });
+    expect(rows[0].status).toBe('PROCESSED');
+  });
+});
+
+describe('ItemcodeEventInboxService（staff.deactivated 无 staffExtId 新载荷）', () => {
+  const deactivationEvent = (payload: Record<string, unknown>, eventId: string) =>
+    event({
+      eventId,
+      type: OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED,
+      payload,
+    }) as never;
+
+  it('无 staffExtId + personExtId：停用 StoreStaff/Employee，不触碰 StaffAccount，PROCESSED', async () => {
+    const { service, session, storeStaff, employee, rules, rows } = setup();
+    employee.findMany.mockResolvedValue([{ wecomUserid: 'wx_emp_501' }]);
+    const out = await service.receive(
+      deactivationEvent({ brandId: 1, phone: '13700000001', personExtId: 501 }, 'evt_no_staff'),
+    );
+
+    expect(out).toMatchObject({ status: 'processed', outcome: 'DEACTIVATED' });
+    expect(session.deactivateByStaffExtId).not.toHaveBeenCalled();
+    expect(storeStaff.updateMany).toHaveBeenCalledWith({
+      where: { isActive: true, OR: [{ personExtId: 501 }] },
+      data: { isActive: false },
+    });
+    expect(employee.updateMany).toHaveBeenCalledWith({
+      where: { isActive: true, OR: [{ personExtId: 501 }] },
+      data: { isActive: false },
+    });
+    expect(rules.process).not.toHaveBeenCalled();
+    expect(rows[0].status).toBe('PROCESSED');
+  });
+
+  it('无 staffExtId 且仅 expertExtIds / wecomUserids：按列表分别停用 StoreStaff 与 Employee', async () => {
+    const { service, session, storeStaff, employee } = setup();
+    const out = await service.receive(
+      deactivationEvent(
+        { brandId: 1, phone: 'x', expertExtIds: [401], wecomUserids: ['wx_a'] },
+        'evt_no_staff_lists',
+      ),
+    );
+
+    expect(out).toMatchObject({ status: 'processed', outcome: 'DEACTIVATED' });
+    expect(session.deactivateByStaffExtId).not.toHaveBeenCalled();
+    expect(storeStaff.updateMany).toHaveBeenCalledWith({
+      where: { isActive: true, OR: [{ externalId: { in: [401] } }] },
+      data: { isActive: false },
+    });
+    expect(employee.updateMany).toHaveBeenCalledWith({
+      where: { isActive: true, OR: [{ wecomUserid: { in: ['wx_a'] } }] },
+      data: { isActive: false },
+    });
+  });
+
+  it('空载荷（无任何身份键）→ DEAD_LETTER，不调用任何停用', async () => {
+    const { service, session, storeStaff, employee, rules, rows } = setup();
+    const out = await service.receive(
+      deactivationEvent({ brandId: 1, phone: '13700000001' }, 'evt_empty_payload'),
+    );
+
+    expect(out.status).toBe('dead_letter');
+    expect(out).toMatchObject({ reason: expect.stringContaining('至少需要') });
+    expect(session.deactivateByStaffExtId).not.toHaveBeenCalled();
+    expect(storeStaff.updateMany).not.toHaveBeenCalled();
+    expect(employee.updateMany).not.toHaveBeenCalled();
+    expect(rules.process).not.toHaveBeenCalled();
+    expect(rows[0].status).toBe('DEAD_LETTER');
+  });
+
+  it('staffExtId 非正整数 / 非法类型 → DEAD_LETTER', async () => {
+    const { service, session, rows } = setup();
+    const out = await service.receive(
+      deactivationEvent(
+        { brandId: 1, phone: 'x', staffExtId: 0, personExtId: 501 },
+        'evt_bad_staff_id',
+      ),
+    );
+    expect(out.status).toBe('dead_letter');
+    expect(session.deactivateByStaffExtId).not.toHaveBeenCalled();
+    expect(rows[0].status).toBe('DEAD_LETTER');
+  });
+});
+
+describe('ItemcodeEventInboxService（停用 Employee 清理企微个人「联系我」活码）', () => {
+  const deactivationEvent = (payload: Record<string, unknown>, eventId: string) =>
+    event({
+      eventId,
+      type: OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED,
+      payload,
+    }) as never;
+  const personalCode = { id: 'lc1', state: 'emp_zhangsan', contactWayConfigId: 'cfg_emp_1' };
+
+  it('停用 Employee 后：查 ACTIVE emp_/ap_ 个人码 → delContactWay → LiveCode 置 DISABLED', async () => {
+    const { service, employee, liveCode, wecomApi, rows } = setup();
+    employee.findMany.mockResolvedValue([{ wecomUserid: 'zhangsan' }]);
+    liveCode.findMany.mockResolvedValue([personalCode]);
+
+    const out = await service.receive(
+      deactivationEvent(
+        { brandId: 1, staffExtId: 301, phone: 'x', wecomUserids: ['zhangsan'] },
+        'evt_cleanup_emp',
+      ),
+    );
+
+    expect(out).toMatchObject({ status: 'processed', outcome: 'DEACTIVATED' });
+    expect(liveCode.findMany).toHaveBeenCalledWith({
+      where: {
+        status: 'ACTIVE',
+        memberUserids: { array_contains: ['zhangsan'] },
+        OR: [{ state: { startsWith: 'emp_' } }, { state: { startsWith: 'ap_' } }],
+      },
+      select: { id: true, state: true, contactWayConfigId: true },
+    });
+    expect(wecomApi.getAccessToken).toHaveBeenCalledWith('corp', 'sec');
+    expect(wecomApi.delContactWay).toHaveBeenCalledWith('TK', 'cfg_emp_1');
+    expect(liveCode.update).toHaveBeenCalledWith({
+      where: { id: 'lc1' },
+      data: { status: 'DISABLED' },
+    });
+    expect(rows[0].status).toBe('PROCESSED');
+  });
+
+  it('ap_ 插件码（scene=1 config_id）同样清理', async () => {
+    const { service, employee, liveCode, wecomApi } = setup();
+    employee.findMany.mockResolvedValue([{ wecomUserid: 'lisi' }]);
+    liveCode.findMany.mockResolvedValue([
+      { id: 'lc2', state: 'ap_abc123def456', contactWayConfigId: 'cfg_ap_2' },
+    ]);
+
+    const out = await service.receive(
+      deactivationEvent({ brandId: 1, phone: 'x', wecomUserids: ['lisi'] }, 'evt_cleanup_ap'),
+    );
+
+    expect(out).toMatchObject({ status: 'processed', outcome: 'DEACTIVATED' });
+    expect(wecomApi.delContactWay).toHaveBeenCalledWith('TK', 'cfg_ap_2');
+    expect(liveCode.update).toHaveBeenCalledWith({
+      where: { id: 'lc2' },
+      data: { status: 'DISABLED' },
+    });
+  });
+
+  it('无 staffExtId 路径（personExtId 命中 Employee）同样触发个人码清理', async () => {
+    const { service, session, employee, liveCode, wecomApi } = setup();
+    employee.findMany.mockResolvedValue([{ wecomUserid: 'wangwu' }]);
+    liveCode.findMany.mockResolvedValue([
+      { id: 'lc3', state: 'emp_wangwu', contactWayConfigId: 'cfg_emp_3' },
+    ]);
+
+    const out = await service.receive(
+      deactivationEvent({ brandId: 1, phone: 'x', personExtId: 501 }, 'evt_cleanup_no_staff'),
+    );
+
+    expect(out).toMatchObject({ status: 'processed', outcome: 'DEACTIVATED' });
+    expect(session.deactivateByStaffExtId).not.toHaveBeenCalled();
+    expect(wecomApi.delContactWay).toHaveBeenCalledWith('TK', 'cfg_emp_3');
+    expect(liveCode.update).toHaveBeenCalledWith({
+      where: { id: 'lc3' },
+      data: { status: 'DISABLED' },
+    });
+  });
+
+  it('未命中 Employee（无 wecomUserid）→ 不查 LiveCode、不调企微', async () => {
+    const { service, liveCode, wecomApi } = setup();
+    const out = await service.receive(
+      deactivationEvent(
+        { brandId: 1, staffExtId: 301, phone: 'x', wecomUserids: ['ghost'] },
+        'evt_no_emp',
+      ),
+    );
+
+    expect(out).toMatchObject({ status: 'processed', outcome: 'DEACTIVATED' });
+    expect(liveCode.findMany).not.toHaveBeenCalled();
+    expect(wecomApi.delContactWay).not.toHaveBeenCalled();
+    expect(liveCode.update).not.toHaveBeenCalled();
+  });
+
+  it('非个人码（emp_/ap_ 之外的 lc_/kf_）不匹配：查询条件限定前缀 + ACTIVE，不误删', async () => {
+    const { service, employee, liveCode, wecomApi } = setup();
+    employee.findMany.mockResolvedValue([{ wecomUserid: 'zhangsan' }]);
+    // 模拟 DB 只返回匹配前缀的码；门店/客服码不在查询结果里
+    liveCode.findMany.mockResolvedValue([]);
+
+    const out = await service.receive(
+      deactivationEvent({ brandId: 1, phone: 'x', wecomUserids: ['zhangsan'] }, 'evt_non_personal'),
+    );
+
+    expect(out).toMatchObject({ status: 'processed', outcome: 'DEACTIVATED' });
+    const where = (
+      liveCode.findMany.mock.calls[0][0] as { where: { status: string; OR: unknown[] } }
+    ).where;
+    expect(where.status).toBe('ACTIVE');
+    expect(where.OR).toEqual([{ state: { startsWith: 'emp_' } }, { state: { startsWith: 'ap_' } }]);
+    expect(wecomApi.delContactWay).not.toHaveBeenCalled();
+    expect(liveCode.update).not.toHaveBeenCalled();
+  });
+
+  it('删除失败只 warn：事件仍 PROCESSED/DEACTIVATED，LiveCode 保留 ACTIVE', async () => {
+    const { service, employee, liveCode, wecomApi, rows } = setup();
+    employee.findMany.mockResolvedValue([{ wecomUserid: 'zhangsan' }]);
+    liveCode.findMany.mockResolvedValue([personalCode]);
+    wecomApi.delContactWay.mockRejectedValueOnce(new Error('wecom 41044'));
+
+    const out = await service.receive(
+      deactivationEvent({ brandId: 1, phone: 'x', wecomUserids: ['zhangsan'] }, 'evt_del_fail'),
+    );
+
+    expect(out).toMatchObject({ status: 'processed', outcome: 'DEACTIVATED' });
+    expect(liveCode.update).not.toHaveBeenCalled();
+    expect(rows[0].status).toBe('PROCESSED');
+  });
+
+  it('企微凭据缺失：不调企微 API、不阻断，仅本地停用匹配个人码', async () => {
+    const { service, employee, liveCode, wecomApi, rows } = setup({});
+    employee.findMany.mockResolvedValue([{ wecomUserid: 'zhangsan' }]);
+    liveCode.findMany.mockResolvedValue([personalCode]);
+
+    const out = await service.receive(
+      deactivationEvent({ brandId: 1, phone: 'x', wecomUserids: ['zhangsan'] }, 'evt_no_cred'),
+    );
+
+    expect(out).toMatchObject({ status: 'processed', outcome: 'DEACTIVATED' });
+    expect(wecomApi.getAccessToken).not.toHaveBeenCalled();
+    expect(wecomApi.delContactWay).not.toHaveBeenCalled();
+    expect(liveCode.update).toHaveBeenCalledWith({
+      where: { id: 'lc1' },
+      data: { status: 'DISABLED' },
+    });
+    expect(rows[0].status).toBe('PROCESSED');
+  });
+
+  it('mock 形态 config_id：跳过企微 API，仅本地停用', async () => {
+    const { service, employee, liveCode, wecomApi } = setup();
+    employee.findMany.mockResolvedValue([{ wecomUserid: 'demo' }]);
+    liveCode.findMany.mockResolvedValue([
+      { id: 'lc_mock', state: 'emp_demo', contactWayConfigId: 'mock_cfg_1' },
+    ]);
+
+    const out = await service.receive(
+      deactivationEvent({ brandId: 1, phone: 'x', wecomUserids: ['demo'] }, 'evt_mock_cfg'),
+    );
+
+    expect(out).toMatchObject({ status: 'processed', outcome: 'DEACTIVATED' });
+    expect(wecomApi.delContactWay).not.toHaveBeenCalled();
+    expect(liveCode.update).toHaveBeenCalledWith({
+      where: { id: 'lc_mock' },
+      data: { status: 'DISABLED' },
+    });
+  });
+
+  it('清理过程异常（LiveCode 查询抛错）只 warn，不阻断事件处理', async () => {
+    const { service, employee, liveCode, wecomApi, rows } = setup();
+    employee.findMany.mockResolvedValue([{ wecomUserid: 'zhangsan' }]);
+    liveCode.findMany.mockRejectedValueOnce(new Error('db glitch'));
+
+    const out = await service.receive(
+      deactivationEvent({ brandId: 1, phone: 'x', wecomUserids: ['zhangsan'] }, 'evt_cleanup_err'),
+    );
+
+    expect(out).toMatchObject({ status: 'processed', outcome: 'DEACTIVATED' });
+    expect(wecomApi.delContactWay).not.toHaveBeenCalled();
     expect(rows[0].status).toBe('PROCESSED');
   });
 });

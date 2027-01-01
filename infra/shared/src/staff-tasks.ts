@@ -567,7 +567,7 @@ export const ItemcodeEventPayloadSchema = z.looseObject({
   periodLabel: z.string().optional(),
   /** yyyy-MM-dd（performance.window_expiring） */
   expiryDate: z.string().optional(),
-  /** mono staff_staff.id（staff.deactivated 直处理键，必填基线） */
+  /** mono staff_staff.id（staff.deactivated 直处理键；可选：无 staff_staff 的纯 admin/expert 离职事件不带） */
   staffExtId: z.number().int().optional(),
   /** mono base_person.id（staff.deactivated 可选扩展键） */
   personExtId: NumericIdSchema.optional(),
@@ -601,6 +601,33 @@ export const ItemcodeEventPayloadSchema = z.looseObject({
   reportId: z.string().optional(),
 });
 export type ItemcodeEventPayload = z.infer<typeof ItemcodeEventPayloadSchema>;
+
+/**
+ * staff.deactivated 直处理载荷校验（收件箱 itemcode-event-inbox 与契约单测共用）。
+ * - staffExtId 可选：mono 对无 staff_staff 的纯 admin/expert 离职事件不带该键；
+ * - 身份键至少一项：staffExtId / personExtId / expertExtIds 非空 / wecomUserids 非空，
+ *   全无的载荷非法（收件箱落死信，不静默吞成空操作）；
+ * - 旧载荷（仅 brandId/staffExtId/phone）仍合法。
+ */
+export const StaffDeactivatedPayloadSchema = z
+  .object({
+    staffExtId: z.number().int().positive().optional(),
+    personExtId: z.number().int().positive().optional(),
+    expertExtIds: z.array(z.number().int().positive()).optional(),
+    wecomUserids: z.array(z.string().min(1)).optional(),
+  })
+  .refine(
+    (p) =>
+      p.staffExtId != null ||
+      p.personExtId != null ||
+      (p.expertExtIds?.length ?? 0) > 0 ||
+      (p.wecomUserids?.length ?? 0) > 0,
+    {
+      message:
+        'staff.deactivated 至少需要 staffExtId / personExtId / expertExtIds / wecomUserids 之一',
+    },
+  );
+export type StaffDeactivatedPayload = z.infer<typeof StaffDeactivatedPayloadSchema>;
 
 /** 需要从任务 payload 剥除的明文手机号键（手机号红线：LLM 上下文与端点输出打码） */
 const CUSTOMER_PAYLOAD_PHONE_KEYS = ['phone', 'guidePhone'] as const;

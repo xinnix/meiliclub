@@ -777,7 +777,7 @@ export type OutboxEventType = (typeof OUTBOX_EVENT_TYPES)[keyof typeof OUTBOX_EV
  * | customer.points_claimed_first | 同上（仅首次额外发一条，同事务） |
  * | performance.registered | brandId, guidePhone, guideExtId?(number), productId, productName, amountFen?(number), periodLabel?, dealerExternalId(number), dealerPath(number[]) |
  * | performance.window_expiring | 同 registered + expiryDate(yyyy-MM-dd) |
- * | staff.deactivated | brandId, staffExtId(number), phone, personExtId?(number), expertExtIds?(number[]), wecomUserids?(string[]) |
+ * | staff.deactivated | brandId, phone, staffExtId?(number), personExtId?(number), expertExtIds?(number[]), wecomUserids?(string[])（staffExtId 可选；staffExtId / personExtId / expertExtIds 非空 / wecomUserids 非空 至少一项） |
  * | org.projection | revision(string), generatedAt(string), full(boolean), members(成员数组，见 org-projection.ts) |
  *
  * 手机号红线：payload/DB 可存；任务 payload（copilot_tasks）与 LLM 上下文剥明文 phone。
@@ -826,8 +826,10 @@ export const CUSTOMER_EVENT_PAYLOAD_CONTRACT: Record<string, readonly string[]> 
     // M4-C：码值随事件进任务 payload（copilot_tasks），staffapp 任务详情跳业绩登记页预填
     'codeValue',
   ],
-  // 2026-12-31 扩展可选键（旧载荷无这些键仍合法）：personExtId=base_person.id；
-  // expertExtIds=user_expert.id[] → StoreStaff.externalId；wecomUserids → Employee.wecomUserid
+  // 2026-12-31 扩展可选键（旧载荷无这些键仍合法）；staffExtId 亦可选（纯 admin/expert 无 staff_staff
+  // 的离职事件不带）：personExtId=base_person.id；expertExtIds=user_expert.id[] → StoreStaff.externalId；
+  // wecomUserids → Employee.wecomUserid。身份键至少一项：staffExtId / personExtId /
+  // expertExtIds 非空 / wecomUserids 非空（全无判非法进死信）。
   [OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]: [
     'brandId',
     'staffExtId',
