@@ -30,8 +30,17 @@ export function buildStaffCustomerDetailPage(customerId: string): string {
 /** 员工端分账详情页（接受 id=<ProfitSharingLedger.id>，契约与 mono staffapp 详情页对齐） */
 export const STAFF_PROFIT_SHARING_DETAIL_PAGE = 'pages/settlement/detail';
 
-export function buildStaffProfitSharingDetailPage(ledgerId: string): string {
-  return `${STAFF_PROFIT_SHARING_DETAIL_PAGE}?id=${encodeURIComponent(ledgerId)}`;
+/** 分账通知角色（员工端按 `as` 参数定位当前身份，与 staffapp 同源） */
+export const PROFIT_SHARING_NOTIFY_ROLES = ['DEALER', 'STORE', 'BEAUTICIAN'] as const;
+export type ProfitSharingNotifyRole = (typeof PROFIT_SHARING_NOTIFY_ROLES)[number];
+
+function isProfitSharingNotifyRole(value: string): value is ProfitSharingNotifyRole {
+  return (PROFIT_SHARING_NOTIFY_ROLES as readonly string[]).includes(value);
+}
+
+export function buildStaffProfitSharingDetailPage(ledgerId: string, role?: string): string {
+  const base = `${STAFF_PROFIT_SHARING_DETAIL_PAGE}?id=${encodeURIComponent(ledgerId)}`;
+  return role && isProfitSharingNotifyRole(role) ? `${base}&as=${role}` : base;
 }
 
 const PROFIT_SHARING_ROLE_LABELS: Record<string, string> = {
@@ -126,7 +135,7 @@ export const NOTIFY_RULES: Record<NotifyBizType, NotifyRuleDef> = {
         title: '分账已记账',
         body: `订单 ${orderNo} 分账已记账，您分得 ¥${(amountFen / 100).toFixed(2)}${meta ? `（${meta}）` : ''}`,
         appid: resolveStaffMiniAppId(settings),
-        page: buildStaffProfitSharingDetailPage(ledgerId),
+        page: buildStaffProfitSharingDetailPage(ledgerId, role),
       };
     },
   },

@@ -165,7 +165,7 @@ describe('ProfitSharingNotifyService.notifyLedgerRecorded', () => {
       title: '分账已记账',
       body: '订单 WS20261223AAA 分账已记账，您分得 ¥20.00（经销商 · 待结算）',
       linkAppid: 'wx_staff',
-      linkPage: 'pages/settlement/detail?id=l1',
+      linkPage: 'pages/settlement/detail?id=l1&as=DEALER',
       payload: {
         ledgerId: 'l1',
         orderId: 'o1',
@@ -341,7 +341,7 @@ describe('ProfitSharingNotifyService.notifyLedgerRecorded', () => {
       wecomUserid: null,
       title: '分账已记账',
       body: '订单 WS20261223AAA 分账已记账，您分得 ¥20.00（经销商 · 待结算）',
-      linkPage: 'pages/settlement/detail?id=l1',
+      linkPage: 'pages/settlement/detail?id=l1&as=DEALER',
       payload: {
         ledgerId: 'l1',
         orderId: 'o1',
@@ -381,6 +381,50 @@ describe('ProfitSharingNotifyService.notifyLedgerRecorded', () => {
       'STAFF.PROFIT_SHARING_RECORDED:l1:BEAUTICIAN:same1',
     ]);
     expect(dispatch.mock.calls.map((c: any) => c[0].payload.role)).toEqual(['STORE', 'BEAUTICIAN']);
+  });
+
+  it('同角色同一企微只发一条（保留第一个 recipient），缺企微账号仍逐条落 SKIPPED', async () => {
+    const { service, dispatch } = buildService({
+      dealerAccounts: [
+        { id: 'd1', wecomUserid: 'w_same', scope: 'DEALER', roles: ['dealer_op'] },
+        { id: 'd2', wecomUserid: 'w_same', scope: 'DEALER', roles: ['经销商负责人'] },
+        { id: 'd3', wecomUserid: null, scope: 'DEALER', roles: ['dealer_op'] },
+      ],
+    });
+
+    await service.notifyLedgerRecorded(ledger({ storeExternalId: null, storeAmountFen: 0 }));
+
+    expect(dispatch.mock.calls.map((c: any) => c[0].recipientId)).toEqual(['d1', 'd3']);
+    expect(dispatch.mock.calls[0][0]).toMatchObject({
+      recipientId: 'd1',
+      wecomUserid: 'w_same',
+      linkPage: 'pages/settlement/detail?id=l1&as=DEALER',
+      skipReason: null,
+    });
+    expect(dispatch.mock.calls[1][0]).toMatchObject({
+      recipientId: 'd3',
+      wecomUserid: null,
+      skipReason: 'SKIPPED_NO_WECOM_USERID',
+    });
+  });
+
+  it('不同角色同一企微不去重（各发各的），同角色不同企微各发', async () => {
+    const { service, dispatch } = buildService({
+      dealerAccounts: [
+        { id: 'd1', wecomUserid: 'w1', scope: 'DEALER', roles: ['dealer_op'] },
+        { id: 'd2', wecomUserid: 'w2', scope: 'DEALER', roles: ['dealer_op'] },
+      ],
+      storeAccounts: [{ id: 's1', wecomUserid: 'w1', scope: 'STORE', roles: ['store_manager'] }],
+    });
+
+    await service.notifyLedgerRecorded(ledger());
+
+    expect(dispatch.mock.calls.map((c: any) => c[0].recipientId)).toEqual(['d1', 'd2', 's1']);
+    expect(dispatch.mock.calls.map((c: any) => c[0].linkPage)).toEqual([
+      'pages/settlement/detail?id=l1&as=DEALER',
+      'pages/settlement/detail?id=l1&as=DEALER',
+      'pages/settlement/detail?id=l1&as=STORE',
+    ]);
   });
 
   it('查询/派发异常全量吞掉，不抛出', async () => {

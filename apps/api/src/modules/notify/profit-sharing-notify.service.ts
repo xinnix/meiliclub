@@ -2,15 +2,15 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { ProfitSharingLedger } from '@meiliclub/database';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
-import { getNotifyRule } from './notify-template';
+import { getNotifyRule, type ProfitSharingNotifyRole } from './notify-template';
 import { NotifyService } from './notify.service';
+
+export type { ProfitSharingNotifyRole } from './notify-template';
 
 /** 经销商负责人角色口径（机器键与中文标签并存，见 staffapp/utils/staff-roles.ts） */
 export const DEALER_OWNER_ROLES = ['dealer_op', '经销商负责人'];
 /** 门店店长角色口径（机器键与中文标签并存） */
 export const STORE_MANAGER_ROLES = ['store_manager', '门店店长'];
-
-export type ProfitSharingNotifyRole = 'DEALER' | 'STORE' | 'BEAUTICIAN';
 
 export type ProfitSharingLedgerNotifyInput = Pick<
   ProfitSharingLedger,
@@ -212,8 +212,15 @@ export class ProfitSharingNotifyService {
       });
       return;
     }
+    // 同角色内同一企微只发一条（多员工账号共用同一企微时去重，保留第一个 recipient）；
+    // 缺 wecomUserid 的账号仍逐条落 SKIPPED 便于排查。
+    const seenWecomUserids = new Set<string>();
     for (const account of recipients) {
       const wecomUserid = account.wecomUserid ?? null;
+      if (wecomUserid) {
+        if (seenWecomUserids.has(wecomUserid)) continue;
+        seenWecomUserids.add(wecomUserid);
+      }
       const card = rule.buildCard({
         vars: {
           ledgerId: ledger.id,
