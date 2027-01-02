@@ -10,6 +10,7 @@ function createCtx() {
   const bindingService = {
     getMine: vi.fn(async () => ({ binding: null, remainingRebinds: 2 })),
     rebind: vi.fn(async () => ({ binding: null, remainingRebinds: 1 })),
+    ackSwitchNotice: vi.fn(async () => ({ acknowledged: true })),
   };
   const storeCouponClaimService = {
     listClaimableTemplates: vi.fn(async () => []),
@@ -84,6 +85,13 @@ describe('ChannelController 入参校验', () => {
     await ctx.controller.getBinding('u1');
 
     expect(ctx.bindingService.getMine).toHaveBeenCalledWith('u1');
+  });
+
+  it('跨店切换提示 ack：按当前用户清空待提示状态', async () => {
+    const res = await ctx.controller.ackSwitchNotice('u1');
+
+    expect(ctx.bindingService.ackSwitchNotice).toHaveBeenCalledWith('u1');
+    expect(res).toEqual({ acknowledged: true });
   });
 
   it('到店券可领列表：不带参按当前用户过滤，透传 undefined', async () => {

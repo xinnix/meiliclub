@@ -27,6 +27,7 @@ declare module 'vue' {
     NewsPopup: typeof import('./components/NewsPopup.vue')['default']
     SkinRecordList: typeof import('./components/SkinRecordList.vue')['default']
     StorePicker: typeof import('./components/StorePicker.vue')['default']
+    StoreSwitchNoticeModal: typeof import('./components/StoreSwitchNoticeModal.vue')['default']
     TodayForYouCard: typeof import('./components/TodayForYouCard.vue')['default']
     UiIcon: typeof import('./components/UiIcon.vue')['default']
     WelcomeGiftPopup: typeof import('./components/WelcomeGiftPopup.vue')['default']

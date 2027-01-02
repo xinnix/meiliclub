@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import type { ArticleListItem } from '@/api/article'
+import type { ChannelSwitchNotice } from '@/api/channel'
 import type { GiftCard } from '@/api/points'
 import type { WelcomeGiftActiveResult } from '@/api/welcome-gift'
 import type { ClaimQueueItem } from '@/utils/coupon-claim'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { computed, onMounted, ref } from 'vue'
 import { articleApi } from '@/api/article'
+import { channelApi } from '@/api/channel'
 import { couponApi } from '@/api/coupon'
 import { parseCodeFromUrl } from '@/api/itemcode'
 import { giftApi } from '@/api/points'
@@ -17,6 +19,7 @@ import {
   pickPopupArticle,
 } from '@/utils/article-display'
 import { isClaimPopupDismissedToday, mergeClaimQueue } from '@/utils/coupon-claim'
+import { markSwitchNoticeAckedLocally, pickVisibleSwitchNotice } from '@/utils/switch-notice'
 import { isWelcomeGiftPopupDismissedToday } from '@/utils/welcome-gift-popup'
 
 definePage({
@@ -47,6 +50,8 @@ const subscribeTmplId = ref<string | null>(null)
 const claimsChecked = ref(false)
 /** 本次进入首页待展示的资讯弹窗（displayType=POPUP 或 isPopup=true，且今天未关闭过） */
 const articlePopup = ref<ArticleListItem | null>(null)
+/** 跨店随美容师切换后的待提示（服务端待提示 + 本地按 bindingId 只提示一次） */
+const switchNotice = ref<ChannelSwitchNotice | null>(null)
 
 /** 新人礼状态（未登录亦可拉取公开预览） */
 const welcomeGiftData = ref<WelcomeGiftActiveResult | null>(null)
@@ -72,14 +77,16 @@ const bannerArticles = computed(() => pickBannerArticles(articles.value))
 const normalArticles = computed(() => pickNormalArticles(articles.value))
 const pinnedArticle = computed(() => normalArticles.value[0])
 const listArticles = computed(() => normalArticles.value.slice(1))
-/** 弹窗优先级：新人礼弹窗 > CouponClaimModal > NewsPopup */
+/** 弹窗优先级：跨店切换提示 > 新人礼弹窗 > CouponClaimModal > NewsPopup */
 const visibleClaimModal = computed(
   () =>
+    !switchNotice.value &&
     welcomeGiftChecked.value &&
     !welcomeGiftPopupVisible.value &&
     pendingClaimQueue.value.length > 0,
 )
 const visibleArticlePopup = computed(() =>
+  !switchNotice.value &&
   welcomeGiftChecked.value &&
   !welcomeGiftPopupVisible.value &&
   claimsChecked.value &&
@@ -118,10 +125,12 @@ onShow(() => {
     const stored = uni.getStorageSync('userInfo')
     if (stored) userInfo.value = stored
     void loadPendingClaims()
+    void loadSwitchNotice()
   } else {
     resetMemberSnapshot()
     pendingClaimQueue.value = []
     claimsChecked.value = true
+    switchNotice.value = null
   }
 
   void loadWelcomeGift()
@@ -164,6 +173,25 @@ function openWelcomeGift(source: 'HOME_POPUP' | 'HOME_ENTRY') {
 /** 未登录：清空会员态 */
 function resetMemberSnapshot() {
   userInfo.value = {}
+}
+
+/** 跨店切换待提示：拉我的绑定取 switchNotice；失败/无提示静默降级，不打扰首页 */
+async function loadSwitchNotice() {
+  try {
+    const res = await channelApi.getBinding()
+    switchNotice.value = pickVisibleSwitchNotice(res.data?.switchNotice ?? null)
+  } catch {
+    // 提示是增值体验：拉取失败不弹
+  }
+}
+
+/** 关闭跨店切换提示：本地按 bindingId 记已关闭 + 调服务端 ack（只提示一次） */
+function closeSwitchNotice() {
+  const notice = switchNotice.value
+  if (!notice) return
+  markSwitchNoticeAckedLocally(notice.bindingId)
+  switchNotice.value = null
+  void channelApi.ackSwitchNotice().catch(() => {})
 }
 
 /**
@@ -428,9 +456,9 @@ function startScan() {
       </view>
     </view>
 
-    <!-- 新人礼弹窗：最高优先级（新人礼 > 领券弹窗 > 资讯弹窗） -->
+    <!-- 新人礼弹窗：新人礼 > 领券弹窗 > 资讯弹窗（跨店切换提示优先于全部） -->
     <WelcomeGiftPopup
-      v-if="welcomeGiftPopupVisible && welcomeGiftData?.pack"
+      v-if="!switchNotice && welcomeGiftPopupVisible && welcomeGiftData?.pack"
       :pack="welcomeGiftData.pack"
       @close="welcomeGiftPopupVisible = false"
       @open-pack="openWelcomeGift('HOME_POPUP')"
@@ -451,6 +479,9 @@ function startScan() {
       :subscribe-tmpl-id="subscribeTmplId"
       @close="pendingClaimQueue = []"
     />
+
+    <!-- 跨店随美容师切换提示：本次进入只弹一次，关闭时 ack 服务端 -->
+    <StoreSwitchNoticeModal v-if="switchNotice" :notice="switchNotice" @close="closeSwitchNotice" />
   </view>
 </template>
 

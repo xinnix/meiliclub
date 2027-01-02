@@ -154,3 +154,66 @@ describe('notify-template STAFF.BEAUTICIAN_BOUND', () => {
     expect(empty.avatarUrl).toBeUndefined();
   });
 });
+
+describe('notify-template STAFF.BEAUTICIAN_SWITCH_SKIPPED', () => {
+  const rule = NOTIFY_RULES['STAFF.BEAUTICIAN_SWITCH_SKIPPED'];
+
+  it('注册新通知类型：渠道/接收人/开关键', () => {
+    expect(rule).toBeDefined();
+    expect(rule.bizType).toBe('STAFF.BEAUTICIAN_SWITCH_SKIPPED');
+    expect(rule.channel).toBe('WECOM_APP');
+    expect(rule.recipientType).toBe('STAFF');
+    expect(rule.enabledSettingKey).toBe('NOTIFY_BEAUTICIAN_SWITCH_SKIPPED_ENABLED');
+    expect(getNotifyRule('STAFF.BEAUTICIAN_SWITCH_SKIPPED')).toBe(rule);
+  });
+
+  it('buildCard：标题/原因/原门店与原美容师/后续处理/头像透传', () => {
+    const card = rule.buildCard({
+      vars: {
+        customerId: 'u1',
+        customerNickname: ' 小美 ',
+        customerAvatarUrl: ' https://cdn.example.com/a.jpg ',
+        previousStoreName: ' 滨江老店 ',
+        previousStoreStaffName: ' 张小丽 ',
+      },
+      settings: settingsOf(),
+    });
+    expect(card).toEqual({
+      title: '顾客绑定未切换',
+      body: '顾客「小美」扫码添加了你，但该顾客 12 个月内换绑次数已用完（2 次），绑定门店与美容师保持为【滨江老店 / 张小丽】，本次未切换到你的名下；建议引导顾客联系客服或由后台处理。',
+      appid: 'wx379969ae538733fc',
+      page: 'pages/customer/detail?id=u1',
+      avatarUrl: 'https://cdn.example.com/a.jpg',
+    });
+  });
+
+  it('buildCard：仅原门店/仅原美容师/两者皆空/昵称缺省兜底', () => {
+    const onlyStore = rule.buildCard({
+      vars: { customerId: 'u1', previousStoreName: '滨江老店' },
+      settings: settingsOf(),
+    });
+    expect(onlyStore.body).toContain('顾客「顾客」扫码添加了你');
+    expect(onlyStore.body).toContain('绑定门店与美容师保持为【滨江老店】');
+
+    const onlyStaff = rule.buildCard({
+      vars: { customerId: 'u1', previousStoreStaffName: '张小丽' },
+      settings: settingsOf(),
+    });
+    expect(onlyStaff.body).toContain('绑定门店与美容师保持为【张小丽】');
+
+    const none = rule.buildCard({
+      vars: { customerId: 'u1' },
+      settings: settingsOf(),
+    });
+    expect(none.body).toContain('绑定门店与美容师保持不变');
+    expect(none.avatarUrl).toBeUndefined();
+  });
+
+  it('appid 读取平台参数 NOTIFY_STAFF_MINIAPP_APPID，缺省用默认值', () => {
+    const card = rule.buildCard({
+      vars: { customerId: 'u1' },
+      settings: settingsOf({ NOTIFY_STAFF_MINIAPP_APPID: 'wx_custom' }),
+    });
+    expect(card.appid).toBe('wx_custom');
+  });
+});

@@ -122,6 +122,7 @@ export const API_ENDPOINTS = {
   channelStores: '/channel/stores',
   channelBinding: '/channel/binding',
   channelRebind: '/channel/binding/rebind',
+  channelBindingSwitchNoticeAck: '/channel/binding/switch-notice/ack',
   channelCouponTemplates: '/channel/coupon-templates',
   channelCouponClaim: '/channel/coupons/claim',
   channelCouponDetail: (couponId: string) => `/channel/coupons/${couponId}`,

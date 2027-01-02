@@ -17,6 +17,24 @@ describe('NotificationListener', () => {
     expect(handleEvent).toHaveBeenCalledWith(event);
   });
 
+  it('channel.beautician_switch_skipped 事件同样转交 NotifyService.handleEvent', async () => {
+    const handleEvent = vi.fn().mockResolvedValue(null);
+    const listener = new NotificationListener({ handleEvent } as any);
+    const event = {
+      id: 'evt_skip',
+      type: 'channel.beautician_switch_skipped',
+      userId: 'u1',
+      payload: {
+        reason: 'REBIND_LIMIT_EXCEEDED',
+        attemptedStoreStaffId: 'st-new',
+      },
+    } as any;
+
+    await listener.onEventReceived(event);
+
+    expect(handleEvent).toHaveBeenCalledWith(event);
+  });
+
   it('其他事件类型忽略', async () => {
     const handleEvent = vi.fn();
     const listener = new NotificationListener({ handleEvent } as any);

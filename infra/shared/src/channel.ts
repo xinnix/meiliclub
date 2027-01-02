@@ -119,10 +119,28 @@ export const ChannelBindingViewSchema = z.object({
 });
 export type ChannelBindingView = z.infer<typeof ChannelBindingViewSchema>;
 
+/** 跨店加好友切换门店后的待提示（成功切换后由服务端持久化，小程序展示一次后 ack 清除） */
+export const ChannelSwitchNoticeSchema = z.object({
+  bindingId: z.string(),
+  storeId: z.string(),
+  storeName: z.string(),
+  storeStaffId: z.string(),
+  staffName: z.string(),
+  /** 本次切换消耗的换绑次数（固定为 1） */
+  consumedRebinds: z.number().int(),
+  /** 12 个月内剩余换绑次数 */
+  remainingRebinds: z.number().int(),
+  /** 切换时刻（REST JSON 序列化后的 ISO 字符串） */
+  switchedAt: z.string(),
+});
+export type ChannelSwitchNotice = z.infer<typeof ChannelSwitchNoticeSchema>;
+
 export const ChannelBindingResultSchema = z.object({
   binding: ChannelBindingViewSchema.nullable(),
   /** 12 个月内剩余换绑次数 */
   remainingRebinds: z.number().int(),
+  /** 跨店随美容师切换后的待展示提示；无待提示时为 null */
+  switchNotice: ChannelSwitchNoticeSchema.nullable().optional(),
 });
 export type ChannelBindingResult = z.infer<typeof ChannelBindingResultSchema>;
 

@@ -120,13 +120,26 @@ export class NotifyService {
   }
 
   /**
+   * 消费企微加好友相关事件：
+   * - channel.beautician_bound → 「新顾客绑定」；
+   * - channel.beautician_switch_skipped → 「顾客绑定未切换」。
+   * 其余事件忽略。
+   */
+  async handleEvent(event: Event): Promise<Notification | null> {
+    if (event.type === 'channel.beautician_bound') return this.handleBeauticianBound(event);
+    if (event.type === 'channel.beautician_switch_skipped') {
+      return this.handleBeauticianSwitchSkipped(event);
+    }
+    return null;
+  }
+
+  /**
    * channel.beautician_bound 事件 → 通知「新顾客绑定」。
    * 接收人解析：binding → StoreStaff → Employee.wecomUserid；
    * Employee 缺 wecomUserid 时落 SKIPPED（供后台排查）并记日志。
    * dedupeKey 用 event.id：同一条事件重放/补扫幂等，而同一顾客换绑新美容师产生新事件仍会通知。
    */
-  async handleEvent(event: Event): Promise<Notification | null> {
-    if (event.type !== 'channel.beautician_bound') return null;
+  private async handleBeauticianBound(event: Event): Promise<Notification | null> {
     const payload = (event.payload ?? {}) as Record<string, unknown>;
     const bindingId = typeof payload.bindingId === 'string' ? payload.bindingId : '';
     if (!bindingId) {
@@ -223,6 +236,117 @@ export class NotifyService {
         customerId,
         contactId: contact?.id ?? null,
         storeId: binding.storeId ?? null,
+        ...(avatarUrl ? { avatarUrl } : {}),
+      },
+      dedupeKey: `${rule.bizType}:${event.id}`,
+      skipReason: wecomUserid ? null : 'SKIPPED_NO_WECOM_USERID',
+    });
+  }
+
+  /**
+   * channel.beautician_switch_skipped 事件（跨店加好友但换绑次数已用完）→ 通知「顾客绑定未切换」。
+   * 接收人：本次扫码接待员工 = payload.attemptedStoreStaffId → StoreStaff → Employee.wecomUserid；
+   * Employee 缺 wecomUserid 时落 SKIPPED（供后台排查）并记日志。
+   * 文案只带顾客昵称、原门店名、原美容师名与原因，不暴露内部 id/手机号。
+   * dedupeKey 用 event.id：同一条事件重放/补扫幂等。
+   */
+  private async handleBeauticianSwitchSkipped(event: Event): Promise<Notification | null> {
+    const payload = (event.payload ?? {}) as Record<string, unknown>;
+    const reason = typeof payload.reason === 'string' ? payload.reason : '';
+    if (reason !== 'REBIND_LIMIT_EXCEEDED') return null;
+
+    const attemptedStoreStaffId =
+      typeof payload.attemptedStoreStaffId === 'string' ? payload.attemptedStoreStaffId : '';
+    if (!attemptedStoreStaffId) {
+      this.logger.warn(
+        `channel.beautician_switch_skipped 事件缺 attemptedStoreStaffId event=${event.id}`,
+      );
+      return null;
+    }
+
+    const attemptedStaff = await this.prisma.storeStaff.findUnique({
+      where: { id: attemptedStoreStaffId },
+      select: {
+        id: true,
+        employee: { select: { id: true, wecomUserid: true, name: true } },
+      },
+    });
+    const employee = attemptedStaff?.employee ?? null;
+    if (!employee) {
+      this.logger.warn(
+        `channel.beautician_switch_skipped 无法解析接待员工 attemptedStoreStaffId=${attemptedStoreStaffId}`,
+      );
+      return null;
+    }
+
+    const previousStoreId =
+      typeof payload.previousStoreId === 'string' ? payload.previousStoreId : '';
+    const previousStoreStaffId =
+      typeof payload.previousStoreStaffId === 'string' ? payload.previousStoreStaffId : '';
+
+    const customerId = event.userId ?? '';
+    const payloadContactId = typeof payload.contactId === 'string' ? payload.contactId : '';
+    // 昵称/头像数据源：User.nickname 优先，Contact.nickname 兜底（加好友回调回填的企微昵称）；
+    // 原绑定门店/美容师名用于文案说明「绑定保持为何处」。
+    const [user, contact, previousStore, previousStaff] = await Promise.all([
+      customerId
+        ? this.prisma.user.findUnique({
+            where: { id: customerId },
+            select: { id: true, nickname: true },
+          })
+        : Promise.resolve(null),
+      this.findCustomerContact({
+        contactId: event.contactId ?? payloadContactId,
+        externalUserId: event.externalUserId,
+        userId: event.userId,
+      }),
+      previousStoreId
+        ? this.prisma.store.findUnique({
+            where: { id: previousStoreId },
+            select: { name: true },
+          })
+        : Promise.resolve(null),
+      previousStoreStaffId
+        ? this.prisma.storeStaff.findUnique({
+            where: { id: previousStoreStaffId },
+            select: { name: true },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    const wecomUserid = employee.wecomUserid ?? null;
+    const customerNickname = user?.nickname?.trim() || contact?.nickname?.trim() || null;
+    const avatarUrl = await this.prepareCardAvatarUrl(contact?.avatarUrl);
+
+    const rule = getNotifyRule('STAFF.BEAUTICIAN_SWITCH_SKIPPED')!;
+    const card = rule.buildCard({
+      vars: {
+        customerId,
+        customerNickname,
+        customerAvatarUrl: avatarUrl,
+        previousStoreName: previousStore?.name ?? null,
+        previousStoreStaffName: previousStaff?.name ?? null,
+      },
+      settings: this.settings,
+    });
+
+    return this.dispatch({
+      bizType: rule.bizType,
+      recipientType: rule.recipientType,
+      recipientId: employee.id,
+      wecomUserid,
+      title: card.title,
+      body: card.body,
+      linkAppid: card.appid,
+      linkPage: card.page,
+      payload: {
+        eventId: event.id,
+        employeeId: employee.id,
+        customerId,
+        contactId: contact?.id ?? null,
+        attemptedStoreStaffId,
+        previousStoreId: previousStoreId || null,
+        previousStoreStaffId: previousStoreStaffId || null,
         ...(avatarUrl ? { avatarUrl } : {}),
       },
       dedupeKey: `${rule.bizType}:${event.id}`,

@@ -92,10 +92,27 @@ export interface ChannelBinding {
   storeStaff: ChannelStoreStaff | null
 }
 
+/** 跨店加好友切换门店后的待展示提示（服务端持久化，展示一次后 ack 清除） */
+export interface ChannelSwitchNotice {
+  bindingId: string
+  storeId: string
+  storeName: string
+  storeStaffId: string
+  staffName: string
+  /** 本次切换消耗的换绑次数（固定为 1） */
+  consumedRebinds: number
+  /** 12 个月内剩余换绑次数 */
+  remainingRebinds: number
+  /** 切换时刻（ISO） */
+  switchedAt: string
+}
+
 export interface ChannelBindingResult {
   binding: ChannelBinding | null
   /** 12 个月内剩余换绑次数 */
   remainingRebinds: number
+  /** 跨店随美容师切换后的待展示提示；无待提示时为 null */
+  switchNotice?: ChannelSwitchNotice | null
 }
 
 /** 领取到店券结果（POST /channel/coupons/claim） */
@@ -172,6 +189,10 @@ export const channelApi = {
   /** 换绑门店（12 个月内最多 2 次；同店幂等不消耗次数） */
   rebind: (storeId: string) =>
     http.post<ChannelBindingResult>(API_ENDPOINTS.channelRebind, { storeId }),
+
+  /** 跨店切换提示已读/关闭（清空服务端待提示状态） */
+  ackSwitchNotice: () =>
+    http.post<{ acknowledged: boolean }>(API_ENDPOINTS.channelBindingSwitchNoticeAck, {}),
 
   /** 可领到店券列表（已领满的过滤掉）；serviceItemId 按测肤到店项目预选 */
   listClaimableCouponTemplates: (params?: { serviceItemId?: string }) =>

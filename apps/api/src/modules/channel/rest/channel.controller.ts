@@ -73,6 +73,12 @@ export class ChannelController {
     return this.bindingService.rebind(userId, data.storeId);
   }
 
+  /** 跨店切换提示已读/关闭（清空待提示状态，只提示一次） */
+  @Post('binding/switch-notice/ack')
+  ackSwitchNotice(@CurrentUser('id') userId: string) {
+    return this.bindingService.ackSwitchNotice(userId);
+  }
+
   /** 可领到店券列表（已领满 perUserLimit 的过滤掉）；serviceItemId 可选：按到店项目预选 */
   @Get('coupon-templates')
   listClaimableCouponTemplates(

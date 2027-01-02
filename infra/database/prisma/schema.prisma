@@ -3145,6 +3145,7 @@ model ChannelBinding {
   source            ChannelBindingSource
   status            ChannelBindingStatus @default(ACTIVE)
   replacedById      String?              @map("replaced_by_id") // 换绑后指向新记录（审计链）
+  switchNoticePendingAt DateTime?        @map("switch_notice_pending_at") // 跨店随美容师切换后待小程序提示用户的时刻（非空=待提示；用户 ack 后清空）
   createdAt         DateTime             @default(now()) @map("created_at")
   updatedAt         DateTime             @updatedAt @map("updated_at")
 
