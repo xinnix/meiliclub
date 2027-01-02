@@ -35,6 +35,7 @@ declare global {
   const buildMallCategoryGroups: typeof import('./utils/mall-category')['buildMallCategoryGroups']
   const buildSessionTitle: typeof import('./utils/ai-chat-helpers')['buildSessionTitle']
   const buildSharePath: typeof import('./utils/referral')['buildSharePath']
+  const buildSwitchNoticeText: typeof import('./utils/switch-notice')['buildSwitchNoticeText']
   const captureShareRefFromLaunch: typeof import('./utils/referral')['captureShareRefFromLaunch']
   const captureSkinShareRef: typeof import('./utils/referral')['captureSkinShareRef']
   const captureStaffSessionFromLaunch: typeof import('./utils/staff-session')['captureStaffSessionFromLaunch']
@@ -125,6 +126,7 @@ declare global {
   const isRef: typeof import('vue')['isRef']
   const isSilentLoginInflight: typeof import('./utils/silent-login')['isSilentLoginInflight']
   const isSimulatedVoiceEnv: typeof import('./composables/useAssistantVoice')['isSimulatedVoiceEnv']
+  const isSwitchNoticeAckedLocally: typeof import('./utils/switch-notice')['isSwitchNoticeAckedLocally']
   const isTabBarPage: typeof import('./utils/nav-entry')['isTabBarPage']
   const isWelcomeGiftPopupDismissedToday: typeof import('./utils/welcome-gift-popup')['isWelcomeGiftPopupDismissedToday']
   const makeDestructurable: typeof import('@vueuse/core')['makeDestructurable']
@@ -135,6 +137,7 @@ declare global {
   const markClaimPopupDismissedToday: typeof import('./utils/coupon-claim')['markClaimPopupDismissedToday']
   const markLoginCancelled: typeof import('./utils/login-guard')['markLoginCancelled']
   const markRaw: typeof import('vue')['markRaw']
+  const markSwitchNoticeAckedLocally: typeof import('./utils/switch-notice')['markSwitchNoticeAckedLocally']
   const markWelcomeGiftPopupDismissedToday: typeof import('./utils/welcome-gift-popup')['markWelcomeGiftPopupDismissedToday']
   const mergeClaimQueue: typeof import('./utils/coupon-claim')['mergeClaimQueue']
   const navigateHome: typeof import('./utils/nav-entry')['navigateHome']
@@ -193,6 +196,7 @@ declare global {
   const pickChannelsLiveCardView: typeof import('./composables/useChannelsLive')['pickChannelsLiveCardView']
   const pickNormalArticles: typeof import('./utils/article-display')['pickNormalArticles']
   const pickPopupArticle: typeof import('./utils/article-popup')['pickPopupArticle']
+  const pickVisibleSwitchNotice: typeof import('./utils/switch-notice')['pickVisibleSwitchNotice']
   const provide: typeof import('vue')['provide']
   const provideLocal: typeof import('@vueuse/core')['provideLocal']
   const reactify: typeof import('@vueuse/core')['reactify']
@@ -232,6 +236,7 @@ declare global {
   const sheetOpen: typeof import('./composables/useAssistantSheet')['sheetOpen']
   const showLoading: typeof import('./stores/loading')['showLoading']
   const staffRequest: typeof import('./utils/staff-session')['staffRequest']
+  const switchNoticeAckStorageKey: typeof import('./utils/switch-notice')['switchNoticeAckStorageKey']
   const syncCurrentRoute: typeof import('./composables/useAssistantSheet')['syncCurrentRoute']
   const syncRef: typeof import('@vueuse/core')['syncRef']
   const syncRefs: typeof import('@vueuse/core')['syncRefs']
@@ -525,6 +530,7 @@ declare module 'vue' {
     readonly buildMallCategoryGroups: UnwrapRef<typeof import('./utils/mall-category')['buildMallCategoryGroups']>
     readonly buildSessionTitle: UnwrapRef<typeof import('./utils/ai-chat-helpers')['buildSessionTitle']>
     readonly buildSharePath: UnwrapRef<typeof import('./utils/referral')['buildSharePath']>
+    readonly buildSwitchNoticeText: UnwrapRef<typeof import('./utils/switch-notice')['buildSwitchNoticeText']>
     readonly captureShareRefFromLaunch: UnwrapRef<typeof import('./utils/referral')['captureShareRefFromLaunch']>
     readonly captureSkinShareRef: UnwrapRef<typeof import('./utils/referral')['captureSkinShareRef']>
     readonly captureStaffSessionFromLaunch: UnwrapRef<typeof import('./utils/staff-session')['captureStaffSessionFromLaunch']>
@@ -593,6 +599,7 @@ declare module 'vue' {
     readonly isRef: UnwrapRef<typeof import('vue')['isRef']>
     readonly isSilentLoginInflight: UnwrapRef<typeof import('./utils/silent-login')['isSilentLoginInflight']>
     readonly isSimulatedVoiceEnv: UnwrapRef<typeof import('./composables/useAssistantVoice')['isSimulatedVoiceEnv']>
+    readonly isSwitchNoticeAckedLocally: UnwrapRef<typeof import('./utils/switch-notice')['isSwitchNoticeAckedLocally']>
     readonly isTabBarPage: UnwrapRef<typeof import('./utils/nav-entry')['isTabBarPage']>
     readonly isWelcomeGiftPopupDismissedToday: UnwrapRef<typeof import('./utils/welcome-gift-popup')['isWelcomeGiftPopupDismissedToday']>
     readonly mapWechatAddress: UnwrapRef<typeof import('./utils/wechat-address')['mapWechatAddress']>
@@ -600,6 +607,7 @@ declare module 'vue' {
     readonly markClaimPopupDismissedToday: UnwrapRef<typeof import('./utils/coupon-claim')['markClaimPopupDismissedToday']>
     readonly markLoginCancelled: UnwrapRef<typeof import('./utils/login-guard')['markLoginCancelled']>
     readonly markRaw: UnwrapRef<typeof import('vue')['markRaw']>
+    readonly markSwitchNoticeAckedLocally: UnwrapRef<typeof import('./utils/switch-notice')['markSwitchNoticeAckedLocally']>
     readonly markWelcomeGiftPopupDismissedToday: UnwrapRef<typeof import('./utils/welcome-gift-popup')['markWelcomeGiftPopupDismissedToday']>
     readonly mergeClaimQueue: UnwrapRef<typeof import('./utils/coupon-claim')['mergeClaimQueue']>
     readonly navigateHome: UnwrapRef<typeof import('./utils/nav-entry')['navigateHome']>
@@ -652,6 +660,7 @@ declare module 'vue' {
     readonly pickChannelsLiveCardView: UnwrapRef<typeof import('./composables/useChannelsLive')['pickChannelsLiveCardView']>
     readonly pickNormalArticles: UnwrapRef<typeof import('./utils/article-display')['pickNormalArticles']>
     readonly pickPopupArticle: UnwrapRef<typeof import('./utils/article-popup')['pickPopupArticle']>
+    readonly pickVisibleSwitchNotice: UnwrapRef<typeof import('./utils/switch-notice')['pickVisibleSwitchNotice']>
     readonly provide: UnwrapRef<typeof import('vue')['provide']>
     readonly reactive: UnwrapRef<typeof import('vue')['reactive']>
     readonly readonly: UnwrapRef<typeof import('vue')['readonly']>
@@ -677,6 +686,7 @@ declare module 'vue' {
     readonly shallowRef: UnwrapRef<typeof import('vue')['shallowRef']>
     readonly showLoading: UnwrapRef<typeof import('./stores/loading')['showLoading']>
     readonly staffRequest: UnwrapRef<typeof import('./utils/staff-session')['staffRequest']>
+    readonly switchNoticeAckStorageKey: UnwrapRef<typeof import('./utils/switch-notice')['switchNoticeAckStorageKey']>
     readonly syncCurrentRoute: UnwrapRef<typeof import('./composables/useAssistantSheet')['syncCurrentRoute']>
     readonly toRaw: UnwrapRef<typeof import('vue')['toRaw']>
     readonly toRef: UnwrapRef<typeof import('vue')['toRef']>

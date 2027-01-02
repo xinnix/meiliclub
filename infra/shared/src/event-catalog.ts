@@ -186,6 +186,21 @@ const ChannelBeauticianBoundPayload = z.object({
   previousStoreStaffId: z.string().optional(),
   /** G1：本次事件同时回填了门店槽位（美容师-only 行补店；true 时 storeId 即回填值） */
   backfilledStore: z.boolean().optional(),
+  /** 跨店切换：新美容师所属门店与原绑定门店不同，本次同时切换门店槽位并计 1 次换绑 */
+  storeSwitched: z.boolean().optional(),
+  /** 跨店切换审计：被替换的原绑定门店（storeSwitched=true 时恒有值） */
+  previousStoreId: z.string().optional(),
+});
+
+/** 渠道绑定·跨店加好友切换因换绑次数用完被跳过（绑定保持原门店 + 原美容师，仅审计） */
+const ChannelBeauticianSwitchSkippedPayload = z.object({
+  reason: z.enum(['REBIND_LIMIT_EXCEEDED']),
+  contactId: z.string().optional(),
+  externalUserId: z.string().optional(),
+  previousStoreId: z.string().optional(),
+  previousStoreStaffId: z.string().optional(),
+  attemptedStoreId: z.string().optional(),
+  attemptedStoreStaffId: z.string().optional(),
 });
 
 /** 美容师离职交接（管理端人工确认执行；审计记录操作人、离职/接手对象与各步计数） */
@@ -366,6 +381,14 @@ const defs: EventTypeDef[] = [
     description:
       '渠道绑定·美容师槽位写入（企微活码加好友「加谁绑谁」，后加覆盖前者；previousStoreStaffId 留覆盖审计）',
     payloadSchema: ChannelBeauticianBoundPayload,
+  },
+  {
+    type: 'channel.beautician_switch_skipped',
+    category: 'lifecycle',
+    source: 'wecom',
+    description:
+      '渠道绑定·跨店加好友切换被跳过（换绑次数用完：绑定保持原门店与原美容师不变，审计原/尝试的门店与美容师）',
+    payloadSchema: ChannelBeauticianSwitchSkippedPayload,
   },
   {
     type: 'channel.beautician_handover',

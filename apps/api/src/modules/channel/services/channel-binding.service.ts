@@ -43,6 +43,8 @@ export interface InheritFromReferrerResult {
  * - 美容师槽位：只由企微活码加好友写入（加谁绑谁，后加覆盖前者；旧值由事件流留审计），
  *   有 ACTIVE 时门店槽位由领券选店/扫码绑店写入；加好友遇美容师-only 行（storeId 空）
  *   且该美容师有所属门店时回填门店槽位（G1，不覆盖已有门店）。
+ *   跨店加好友（方案 C）：新美容师所属可用门店与原 ACTIVE 门店均非空且不同 → 门店槽位随美容师
+ *   一起切换（旧行 REPLACED + 新行 ACTIVE，计 1 次换绑，新行挂待提示）；换绑次数用完则整条不动仅审计。
  */
 @Injectable()
 export class ChannelBindingService {
@@ -95,10 +97,35 @@ export class ChannelBindingService {
       binding = null;
     }
 
+    const remainingRebinds = await this.remainingRebinds(userId);
+    const switchNotice =
+      binding?.switchNoticePendingAt && binding.store && binding.storeStaff
+        ? {
+            bindingId: binding.id,
+            storeId: binding.store.id,
+            storeName: binding.store.name,
+            storeStaffId: binding.storeStaff.id,
+            staffName: binding.storeStaff.name,
+            consumedRebinds: 1,
+            remainingRebinds,
+            switchedAt: binding.switchNoticePendingAt,
+          }
+        : null;
+
     return {
       binding: binding ? this.toView(binding) : null,
-      remainingRebinds: await this.remainingRebinds(userId),
+      remainingRebinds,
+      switchNotice,
     };
+  }
+
+  /** 小程序已读/关闭跨店切换提示：清空当前 ACTIVE 行的待提示状态（只提示一次） */
+  async ackSwitchNotice(userId: string) {
+    const result = await this.prisma.channelBinding.updateMany({
+      where: { userId, status: 'ACTIVE', switchNoticePendingAt: { not: null } },
+      data: { switchNoticePendingAt: null },
+    });
+    return { acknowledged: result.count > 0 };
   }
 
   /**
@@ -672,6 +699,22 @@ export class ChannelBindingService {
       select: { id: true, storeId: true, storeStaffId: true, staffWecomAddedAt: true },
     });
 
+    // 方案 C：新美容师所属可用门店与原 ACTIVE 门店都非空且不同 → 门店槽位随美容师一起切换
+    // （旧行 REPLACED、新行 ACTIVE、计 1 次换绑；配额用完则整条绑定保持不动，仅审计）。
+    if (active && staffRef.storeId && active.storeId && active.storeId !== staffRef.storeId) {
+      // 同一美容师重复回调（已确认加企微）：幂等早退，不重复切、不重复计次
+      if (active.storeStaffId === staffRef.id && active.staffWecomAddedAt != null) return;
+      await this.switchStoreOnWecomAdd({
+        userId: contact.userId,
+        contactId: contact.id,
+        externalUserId,
+        active,
+        staffRef,
+        employeeId: employee.id,
+      });
+      return;
+    }
+
     if (!active) {
       try {
         const created = await this.prisma.channelBinding.create({
@@ -1009,6 +1052,121 @@ export class ChannelBindingService {
     return false;
   }
 
+  /**
+   * 方案 C：跨店加好友时门店槽位随美容师一起切换（计 1 次换绑）。
+   * - 有剩余换绑次数：单事务旧行 REPLACED（replacedById 指向新行）+ 建新 ACTIVE 行
+   *   （新店 + 新美容师 + dealerExternalId 快照 + switchNoticePendingAt 待提示）；新行产生后
+   *   旧行 REPLACED 自动被 remainingRebinds 计为 1 次。
+   * - 次数用完：绑定保持原门店 + 原美容师不动，仅 warn + 发 channel.beautician_switch_skipped 审计事件。
+   * - 并发：沿用 rebind 的 P2002/状态冲突处理；若重查发现已切到同一目标门店+美容师则幂等收敛。
+   */
+  private async switchStoreOnWecomAdd(input: {
+    userId: string;
+    contactId: string;
+    externalUserId: string;
+    active: ActiveBindingRow;
+    staffRef: { id: string; storeId: string; dealerExternalId: number | null };
+    employeeId: string;
+  }): Promise<void> {
+    const { userId, contactId, externalUserId, active, staffRef, employeeId } = input;
+
+    if ((await this.remainingRebinds(userId)) <= 0) {
+      this.logger.warn(
+        `加好友跨店切换跳过（换绑次数已用完）: user=${userId} binding=${active.id} ` +
+          `fromStore=${active.storeId} toStore=${staffRef.storeId} staff=${staffRef.id}`,
+      );
+      await this.eventService.emit({
+        type: 'channel.beautician_switch_skipped',
+        userId,
+        contactId,
+        externalUserId,
+        payload: {
+          reason: 'REBIND_LIMIT_EXCEEDED',
+          contactId,
+          externalUserId,
+          previousStoreId: active.storeId ?? undefined,
+          previousStoreStaffId: active.storeStaffId ?? undefined,
+          attemptedStoreId: staffRef.storeId,
+          attemptedStoreStaffId: staffRef.id,
+        },
+      });
+      return;
+    }
+
+    let created: { id: string; storeId: string | null };
+    try {
+      created = await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+        const retired = await tx.channelBinding.updateMany({
+          where: { id: active.id, status: 'ACTIVE' },
+          data: { status: 'REPLACED' },
+        });
+        if (retired.count === 0) {
+          throw new BusinessException({
+            message: '绑定状态已变化，请刷新后重试',
+            errorCode: CHANNEL_ERRORS.BINDING_CONFLICT,
+          });
+        }
+
+        const binding = await tx.channelBinding.create({
+          data: {
+            userId,
+            storeId: staffRef.storeId,
+            storeStaffId: staffRef.id,
+            staffWecomAddedAt: new Date(),
+            dealerExternalId: staffRef.dealerExternalId,
+            source: 'WECOM_ADD',
+            status: 'ACTIVE',
+            switchNoticePendingAt: new Date(),
+          },
+          select: { id: true, storeId: true },
+        });
+
+        await tx.channelBinding.update({
+          where: { id: active.id },
+          data: { replacedById: binding.id },
+        });
+        return binding;
+      });
+    } catch (err) {
+      const isP2002 = err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
+      const isConflict =
+        err instanceof BusinessException && err.errorCode === CHANNEL_ERRORS.BINDING_CONFLICT;
+      if (!isP2002 && !isConflict) throw err;
+
+      // 并发：重查 ACTIVE，若已被并发回调切到同一目标门店 + 美容师则幂等收敛（不重复计次/发事件）
+      const raced: ActiveBindingRow | null = await this.prisma.channelBinding.findFirst({
+        where: { userId, status: 'ACTIVE' },
+        select: { id: true, storeId: true, storeStaffId: true, staffWecomAddedAt: true },
+      });
+      if (
+        raced &&
+        raced.storeId === staffRef.storeId &&
+        raced.storeStaffId === staffRef.id &&
+        raced.staffWecomAddedAt != null
+      ) {
+        return;
+      }
+      if (isConflict) throw err;
+      throw new BusinessException({
+        message: '绑定状态已变化，请刷新后重试',
+        errorCode: CHANNEL_ERRORS.BINDING_CONFLICT,
+      });
+    }
+
+    await this.emitBeauticianBound({
+      userId,
+      contactId,
+      externalUserId,
+      bindingId: created.id,
+      storeId: created.storeId ?? staffRef.storeId,
+      storeStaffId: staffRef.id,
+      employeeId,
+      previousStoreStaffId: active.storeStaffId,
+      previousStoreId: active.storeId,
+      storeSwitched: true,
+    });
+  }
+
   private async overwriteBeautician(
     active: ActiveBindingRow,
     input: {
@@ -1060,7 +1218,9 @@ export class ChannelBindingService {
     storeStaffId: string;
     employeeId: string;
     previousStoreStaffId?: string | null;
+    previousStoreId?: string | null;
     backfilledStore?: boolean;
+    storeSwitched?: boolean;
   }): Promise<void> {
     await this.eventService.emit({
       type: 'channel.beautician_bound',
@@ -1075,6 +1235,8 @@ export class ChannelBindingService {
         source: 'WECOM_ADD',
         previousStoreStaffId: input.previousStoreStaffId ?? undefined,
         backfilledStore: input.backfilledStore || undefined,
+        storeSwitched: input.storeSwitched ? true : undefined,
+        previousStoreId: input.storeSwitched ? (input.previousStoreId ?? undefined) : undefined,
       },
     });
   }
@@ -1082,7 +1244,7 @@ export class ChannelBindingService {
   private async remainingRebinds(userId: string): Promise<number> {
     const since = new Date();
     since.setMonth(since.getMonth() - REBIND_WINDOW_MONTHS);
-    // REPLACED 只由换绑产生（加好友覆盖美容师原地更新，不建新行）→ 直接作换绑次数。
+    // REPLACED 只由换绑（主动换店 / 跨店加好友随美容师切换）产生，直接作换绑次数。
     // 统计 updatedAt（置为 REPLACED 的时刻）而非 createdAt：旧绑定可能是很久以前建立的。
     const used = await this.prisma.channelBinding.count({
       where: { userId, status: 'REPLACED', updatedAt: { gte: since } },

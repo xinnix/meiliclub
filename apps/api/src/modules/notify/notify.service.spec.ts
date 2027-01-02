@@ -230,6 +230,54 @@ describe('NotifyService.handleEvent（channel.beautician_bound）', () => {
     );
   });
 
+  it('跨店随美容师切换事件（storeSwitched=true）：通知取新绑定门店与新美容师，不给顾客新增推送', async () => {
+    const { service, notification, channelBinding, user } = buildService();
+    channelBinding.findUnique.mockResolvedValue({
+      id: 'b-new',
+      userId: 'u1',
+      storeId: 's2',
+      storeStaffId: 'st2',
+      store: { name: '滨江二店' },
+      storeStaff: {
+        id: 'st2',
+        employee: { id: 'emp_2', wecomUserid: 'limei', name: '李美容师' },
+      },
+    });
+    user.findUnique.mockResolvedValue({ id: 'u1', nickname: '小美' });
+
+    await service.handleEvent({
+      id: 'evt_switch',
+      type: 'channel.beautician_bound',
+      userId: 'u1',
+      payload: {
+        bindingId: 'b-new',
+        storeStaffId: 'st2',
+        employeeId: 'emp_2',
+        storeId: 's2',
+        source: 'WECOM_ADD',
+        storeSwitched: true,
+        previousStoreId: 's1',
+        previousStoreStaffId: 'st1',
+      },
+    } as any);
+
+    expect(channelBinding.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'b-new' } }),
+    );
+    expect(notification.create).toHaveBeenCalledTimes(1);
+    expect(notification.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          recipientType: 'STAFF',
+          recipientId: 'emp_2',
+          wecomUserid: 'limei',
+          body: '顾客「小美」已绑定为您的新顾客（滨江二店）',
+          dedupeKey: 'STAFF.BEAUTICIAN_BOUND:evt_switch',
+        }),
+      }),
+    );
+  });
+
   it('离职交接批量迁移事件（source=ADMIN_HANDOVER）不推送「新顾客绑定」通知', async () => {
     const { service, notification, channelBinding } = buildService();
     const res = await service.handleEvent({
