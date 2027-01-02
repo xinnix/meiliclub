@@ -13,6 +13,7 @@ export type NotifyChannel = 'WECOM_APP';
 export type NotifyRecipientType = 'STAFF' | 'USER' | 'ADMIN';
 export type NotifyBizType =
   | 'STAFF.BEAUTICIAN_BOUND'
+  | 'STAFF.BEAUTICIAN_SWITCH_SKIPPED'
   | 'STAFF.PROFIT_SHARING_RECORDED'
   | 'ACQUISITION.QUOTA_ALERT'
   | 'ACQUISITION.LINK_ALERT';
@@ -109,6 +110,33 @@ export const NOTIFY_RULES: Record<NotifyBizType, NotifyRuleDef> = {
         body: storeName
           ? `顾客「${nickname}」已绑定为您的新顾客（${storeName}）`
           : `顾客「${nickname}」已绑定为您的新顾客`,
+        appid: resolveStaffMiniAppId(settings),
+        page: buildStaffCustomerDetailPage(customerId),
+        ...(avatarUrl ? { avatarUrl } : {}),
+      };
+    },
+  },
+  'STAFF.BEAUTICIAN_SWITCH_SKIPPED': {
+    bizType: 'STAFF.BEAUTICIAN_SWITCH_SKIPPED',
+    channel: 'WECOM_APP',
+    recipientType: 'STAFF',
+    enabledSettingKey: 'NOTIFY_BEAUTICIAN_SWITCH_SKIPPED_ENABLED',
+    buildCard({ vars, settings }) {
+      const rawNickname =
+        typeof vars.customerNickname === 'string' ? vars.customerNickname.trim() : '';
+      const nickname = rawNickname || '顾客';
+      const previousStoreName =
+        typeof vars.previousStoreName === 'string' ? vars.previousStoreName.trim() : '';
+      const previousStoreStaffName =
+        typeof vars.previousStoreStaffName === 'string' ? vars.previousStoreStaffName.trim() : '';
+      const customerId = typeof vars.customerId === 'string' ? vars.customerId : '';
+      const avatarUrl =
+        typeof vars.customerAvatarUrl === 'string' ? vars.customerAvatarUrl.trim() : '';
+      const keptNames = [previousStoreName, previousStoreStaffName].filter(Boolean).join(' / ');
+      const keptText = keptNames ? `保持为【${keptNames}】` : '保持不变';
+      return {
+        title: '顾客绑定未切换',
+        body: `顾客「${nickname}」扫码添加了你，但该顾客 12 个月内换绑次数已用完（2 次），绑定门店与美容师${keptText}，本次未切换到你的名下；建议引导顾客联系客服或由后台处理。`,
         appid: resolveStaffMiniAppId(settings),
         page: buildStaffCustomerDetailPage(customerId),
         ...(avatarUrl ? { avatarUrl } : {}),

@@ -43,6 +43,8 @@ function buildService(
     findUnique: vi.fn().mockResolvedValue(opts.existingRow ?? null),
   };
   const channelBinding = { findUnique: vi.fn().mockResolvedValue(null) };
+  const storeStaff = { findUnique: vi.fn().mockResolvedValue(null) };
+  const store = { findUnique: vi.fn().mockResolvedValue(null) };
   const user = { findUnique: vi.fn().mockResolvedValue(null) };
   const employee = { findUnique: vi.fn().mockResolvedValue(null) };
   const contact = {
@@ -64,7 +66,7 @@ function buildService(
     }),
   };
   const service = new NotifyService(
-    { notification, channelBinding, user, employee, contact } as any,
+    { notification, channelBinding, storeStaff, store, user, employee, contact } as any,
     settings as any,
     sender as any,
     fileStorage as any,
@@ -73,6 +75,8 @@ function buildService(
     service,
     notification,
     channelBinding,
+    storeStaff,
+    store,
     user,
     employee,
     contact,
@@ -463,6 +467,199 @@ describe('NotifyService.handleEvent（channel.beautician_bound）', () => {
       select: { id: true, nickname: true, avatarUrl: true },
     });
     expect(contact.findFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe('NotifyService.handleEvent（channel.beautician_switch_skipped）', () => {
+  const skippedEvent = (overrides: Record<string, any> = {}) =>
+    ({
+      id: 'evt_skip_1',
+      type: 'channel.beautician_switch_skipped',
+      userId: 'u1',
+      contactId: 'c1',
+      externalUserId: 'woExt1',
+      payload: {
+        reason: 'REBIND_LIMIT_EXCEEDED',
+        contactId: 'c1',
+        externalUserId: 'woExt1',
+        previousStoreId: 's-old',
+        previousStoreStaffId: 'st-old',
+        attemptedStoreId: 's-new',
+        attemptedStoreStaffId: 'st-new',
+      },
+      ...overrides,
+    }) as any;
+
+  function mockSkipContext(ctx: ReturnType<typeof buildService>) {
+    ctx.storeStaff.findUnique.mockImplementation(async ({ where }: any) => {
+      if (where.id === 'st-new') {
+        return {
+          id: 'st-new',
+          employee: { id: 'emp_new', wecomUserid: 'limei', name: '李美容师' },
+        };
+      }
+      if (where.id === 'st-old') return { name: '张小丽' };
+      return null;
+    });
+    ctx.store.findUnique.mockResolvedValue({ name: '滨江老店' });
+    ctx.user.findUnique.mockResolvedValue({ id: 'u1', nickname: '小美' });
+  }
+
+  it('解析 attemptedStoreStaffId → Employee.wecomUserid，文案含原门店/原美容师/原因，跳顾客详情', async () => {
+    const ctx = buildService();
+    mockSkipContext(ctx);
+
+    await ctx.service.handleEvent(skippedEvent());
+
+    expect(ctx.storeStaff.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'st-new' } }),
+    );
+    expect(ctx.store.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 's-old' } }),
+    );
+    expect(ctx.notification.create).toHaveBeenCalledTimes(1);
+    expect(ctx.notification.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          bizType: 'STAFF.BEAUTICIAN_SWITCH_SKIPPED',
+          channel: 'WECOM_APP',
+          recipientType: 'STAFF',
+          recipientId: 'emp_new',
+          wecomUserid: 'limei',
+          title: '顾客绑定未切换',
+          body: '顾客「小美」扫码添加了你，但该顾客 12 个月内换绑次数已用完（2 次），绑定门店与美容师保持为【滨江老店 / 张小丽】，本次未切换到你的名下；建议引导顾客联系客服或由后台处理。',
+          linkAppid: 'wx379969ae538733fc',
+          linkPage: 'pages/customer/detail?id=u1',
+          dedupeKey: 'STAFF.BEAUTICIAN_SWITCH_SKIPPED:evt_skip_1',
+          status: 'PENDING',
+        }),
+      }),
+    );
+    expect(ctx.sender.sendStaffCard).toHaveBeenCalledWith(
+      'limei',
+      expect.objectContaining({ title: '顾客绑定未切换' }),
+    );
+  });
+
+  it('原门店/原美容师查不到时省略名称；昵称缺省兜底「顾客」，文案不暴露内部 id/手机号', async () => {
+    const ctx = buildService();
+    ctx.storeStaff.findUnique.mockResolvedValue({
+      id: 'st-new',
+      employee: { id: 'emp_new', wecomUserid: 'limei', name: '李美容师' },
+    });
+    ctx.store.findUnique.mockResolvedValue(null);
+    ctx.user.findUnique.mockResolvedValue({ id: 'u1', nickname: null });
+    ctx.contact.findUnique.mockResolvedValue({
+      id: 'c1',
+      nickname: '企微昵称',
+      avatarUrl: null,
+    });
+
+    await ctx.service.handleEvent(skippedEvent());
+
+    const createData = ctx.notification.create.mock.calls[0][0].data;
+    expect(createData.body).toBe(
+      '顾客「企微昵称」扫码添加了你，但该顾客 12 个月内换绑次数已用完（2 次），绑定门店与美容师保持不变，本次未切换到你的名下；建议引导顾客联系客服或由后台处理。',
+    );
+    expect(createData.body).not.toContain('s-old');
+    expect(createData.body).not.toContain('st-old');
+    expect(createData.body).not.toContain('emp_new');
+
+    const emptyCtx = buildService();
+    emptyCtx.storeStaff.findUnique.mockResolvedValue({
+      id: 'st-new',
+      employee: { id: 'emp_new', wecomUserid: 'limei', name: '李美容师' },
+    });
+    await emptyCtx.service.handleEvent(skippedEvent({ id: 'evt_skip_empty', userId: undefined }));
+    expect(emptyCtx.notification.create.mock.calls[0][0].data.body).toContain('顾客「顾客」');
+  });
+
+  it('接待美容师缺 wecomUserid → 落 SKIPPED_NO_WECOM_USERID，不调 sender', async () => {
+    const ctx = buildService();
+    mockSkipContext(ctx);
+    ctx.storeStaff.findUnique.mockImplementation(async ({ where }: any) =>
+      where.id === 'st-new'
+        ? { id: 'st-new', employee: { id: 'emp_new', wecomUserid: null, name: '李美容师' } }
+        : { name: '张小丽' },
+    );
+
+    await ctx.service.handleEvent(skippedEvent());
+
+    expect(ctx.notification.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'SKIPPED', error: 'SKIPPED_NO_WECOM_USERID' }),
+      }),
+    );
+    expect(ctx.sender.sendStaffCard).not.toHaveBeenCalled();
+  });
+
+  it('StoreStaff 未配对 Employee（或查不到）→ 忽略不落通知', async () => {
+    const ctx = buildService();
+    ctx.storeStaff.findUnique.mockResolvedValue({ id: 'st-new', employee: null });
+
+    const res = await ctx.service.handleEvent(skippedEvent());
+
+    expect(res).toBeNull();
+    expect(ctx.notification.create).not.toHaveBeenCalled();
+  });
+
+  it('事件重放/重复回调：同一事件第二次落库 P2002 静默跳过，只发送一次', async () => {
+    const ctx = buildService();
+    mockSkipContext(ctx);
+    ctx.notification.create
+      .mockImplementationOnce(async ({ data }: any) => ({ ...ctx.row(data), id: 'n1' }))
+      .mockRejectedValueOnce(p2002());
+
+    const first = await ctx.service.handleEvent(skippedEvent());
+    const second = await ctx.service.handleEvent(skippedEvent());
+
+    expect(first).not.toBeNull();
+    expect(second).toBeNull();
+    expect(ctx.notification.create).toHaveBeenCalledTimes(2);
+    expect(ctx.sender.sendStaffCard).toHaveBeenCalledTimes(1);
+  });
+
+  it('发送失败不抛出（不影响主流程）；非 REBIND_LIMIT_EXCEEDED 原因不推送', async () => {
+    const failed = buildService({ sendResult: { status: 'FAILED', error: 'network down' } });
+    mockSkipContext(failed);
+    const res = await failed.service.handleEvent(skippedEvent());
+    expect(res?.status).toBe('FAILED');
+
+    const other = buildService();
+    mockSkipContext(other);
+    expect(
+      await other.service.handleEvent(
+        skippedEvent({ payload: { ...skippedEvent().payload, reason: 'OTHER' } }),
+      ),
+    ).toBeNull();
+    expect(other.notification.create).not.toHaveBeenCalled();
+  });
+
+  it('仅此事件触发该通知：普通 beautician_bound 不走未切换通知', async () => {
+    const ctx = buildService();
+    ctx.channelBinding.findUnique.mockResolvedValue({
+      id: 'b1',
+      userId: 'u1',
+      storeId: 's1',
+      storeStaffId: 'st1',
+      store: { name: '滨江店' },
+      storeStaff: { id: 'st1', employee: { id: 'emp_1', wecomUserid: 'zhangxl', name: '张' } },
+    });
+
+    await ctx.service.handleEvent({
+      id: 'evt_bound',
+      type: 'channel.beautician_bound',
+      userId: 'u1',
+      payload: { bindingId: 'b1', storeStaffId: 'st1', source: 'WECOM_ADD' },
+    } as any);
+
+    expect(ctx.notification.create).toHaveBeenCalledTimes(1);
+    expect(ctx.notification.create.mock.calls[0][0].data.bizType).toBe('STAFF.BEAUTICIAN_BOUND');
+    expect(
+      ctx.notification.create.mock.calls.some(
+        (c: any) => c[0].data.bizType === 'STAFF.BEAUTICIAN_SWITCH_SKIPPED',
+      ),
+    ).toBe(false);
   });
 });
 

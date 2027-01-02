@@ -56,6 +56,15 @@ describe('settings-catalog 体检与提示元数据（Batch 0 排雷）', () => 
     );
   });
 
+  it('NOTIFY_BEAUTICIAN_SWITCH_SKIPPED_ENABLED 登记进 notify 组（默认开启、可选）', () => {
+    const field = fieldOf('notify', 'NOTIFY_BEAUTICIAN_SWITCH_SKIPPED_ENABLED');
+    expect(field).toBeDefined();
+    expect(field.type).toBe('boolean');
+    expect(field.defaultValue).toBe('true');
+    expect(field.optional).toBe(true);
+    expect(field.help).toContain('channel.beautician_switch_skipped');
+  });
+
   it('AIBOT_* 需重启项仅标记长连接三字段，日报推送目标不标记', () => {
     const aibot = groupOf('aibot').fields;
     const restartKeys = aibot.filter((f) => f.requiresRestart).map((f) => f.key);

@@ -311,6 +311,15 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         help: '开启后顾客在企微添加美容师（channel.beautician_bound）时向该美容师推送一条企微应用消息卡片；关闭则不推送也不落通知记录',
       },
       {
+        key: 'NOTIFY_BEAUTICIAN_SWITCH_SKIPPED_ENABLED',
+        label: '绑定未切换提醒通知',
+        type: 'boolean',
+        isSecret: false,
+        defaultValue: 'true',
+        optional: true,
+        help: '开启后顾客跨店扫码添加美容师但因换绑次数已用完未切换（channel.beautician_switch_skipped）时，向本次接待美容师推送一条企微应用消息卡片；关闭则不推送也不落通知记录',
+      },
+      {
         key: 'NOTIFY_STAFF_MINIAPP_APPID',
         label: '员工端小程序 AppID',
         type: 'text',
