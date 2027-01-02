@@ -5,6 +5,7 @@ import {
 } from './itemcode/open-mall-contract.js';
 import {
   ItemcodeEventPayloadSchema,
+  StaffDeactivatedPayloadSchema,
   normalizeItemcodePayload,
   stripCustomerPhone,
   STAFF_TASK_RULE_DEFS,
@@ -339,5 +340,34 @@ describe('staff.deactivated 扩展载荷兼容（2026-12-31 可选键）', () =>
     const normalized = normalizeItemcodePayload(parsed.success ? parsed.data : stringy);
     expect(normalized.personExtId).toBe(501);
     expect(normalized.expertExtIds).toEqual([301, 302]);
+  });
+
+  it('旧载荷（无 staffExtId 概念的旧事件）经 StaffDeactivatedPayloadSchema 仍合法', () => {
+    expect(StaffDeactivatedPayloadSchema.safeParse(legacyPayload).success).toBe(true);
+  });
+
+  it('无 staffExtId 的新载荷（personExtId / expertExtIds / wecomUserids 至少一项）合法', () => {
+    const variants = [
+      { brandId: 1, phone: '13700000001', personExtId: 501 },
+      { brandId: 1, phone: '13700000001', expertExtIds: [301, 302] },
+      { brandId: 1, phone: '13700000001', wecomUserids: ['wx_emp_301'] },
+    ];
+    for (const payload of variants) {
+      expect(ItemcodeEventPayloadSchema.safeParse(payload).success).toBe(true);
+      expect(StaffDeactivatedPayloadSchema.safeParse(payload).success).toBe(true);
+    }
+  });
+
+  it('空载荷（无任何身份键）非法：StaffDeactivatedPayloadSchema 拒绝', () => {
+    const empty = { brandId: 1, phone: '13700000001' };
+    expect(ItemcodeEventPayloadSchema.safeParse(empty).success).toBe(true); // 守门 schema 只认键类型
+    const parsed = StaffDeactivatedPayloadSchema.safeParse(empty);
+    expect(parsed.success).toBe(false);
+    expect(StaffDeactivatedPayloadSchema.safeParse({ ...empty, expertExtIds: [] }).success).toBe(
+      false,
+    );
+    expect(StaffDeactivatedPayloadSchema.safeParse({ ...empty, wecomUserids: [] }).success).toBe(
+      false,
+    );
   });
 });

@@ -17,6 +17,8 @@ import { SettingsService } from './modules/settings/settings.service';
 import { SettingsModule } from './modules/settings/settings.module';
 import { EmployeeService } from './modules/employee/services/employee.service';
 import { SettlementService } from './modules/settlement/services/settlement.service';
+import { ItemcodeEventInboxService } from './modules/staff/services/itemcode-event-inbox.service';
+import { WecomApiService } from './modules/wecom/services/wecom-api.service';
 
 describe('AppModule 启动冒烟（全图 DI 装配）', () => {
   beforeAll(() => {
@@ -27,9 +29,23 @@ describe('AppModule 启动冒烟（全图 DI 装配）', () => {
   });
 
   // 整图 60+ 模块数百 provider 的编译远超 vitest 默认 5s；给足余量（CI 机更慢）
+  // 注：每次 compile() 很吃内存（~1GB），断言尽量合并进已有 compile，避免再起一轮全图编译。
   it('编译 AppModule 整图：所有 provider 可解析、构造器可执行', { timeout: 120_000 }, async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     expect(moduleRef).toBeDefined();
+
+    // ItemcodeEventInboxService 停用 Employee 后清理企微个人码依赖 SettingsService（@Global）+
+    // WecomApiService（StaffModule imports WecomModule，非 undefined 防 import type 退化静默空跑）。
+    // 注：WecomApiService 在 MarketingModule 等有 re-provide 先例，只断类型/非空不跨模块比实例。
+    const inbox = moduleRef.get(ItemcodeEventInboxService) as unknown as {
+      settings?: unknown;
+      wecomApiService?: unknown;
+    };
+    expect(inbox.settings instanceof SettingsService).toBe(true);
+    expect(
+      inbox.settings === moduleRef.select(SettingsModule).get(SettingsService, { strict: true }),
+    ).toBe(true);
+    expect(inbox.wecomApiService instanceof WecomApiService).toBe(true);
   });
 
   // 回归防线：SettingsModule 已 @Global 导出 SettingsService，任何业务模块不得在

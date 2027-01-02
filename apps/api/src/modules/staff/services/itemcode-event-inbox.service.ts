@@ -1,16 +1,18 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@meiliclub/database';
-import { z } from 'zod';
 import {
   getEventTypeDef,
   normalizeItemcodePayload,
   ORG_PROJECTION_EVENT_TYPE,
   OrgProjectionPayloadSchema,
   OUTBOX_EVENT_TYPES,
+  StaffDeactivatedPayloadSchema,
   type ItemcodeEventPayload,
   type ItemcodeInboundEvent,
 } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { SettingsService } from '../../settings/settings.service';
+import { WecomApiService } from '../../wecom/services/wecom-api.service';
 import { OrgProjectionService } from './org-projection.service';
 import { StaffPointsChangedPayloadSchema, StaffPointsService } from './staff-points.service';
 import { StaffTaskRulesService } from './staff-task-rules.service';
@@ -37,16 +39,11 @@ export class ItemcodeEventInboxService {
   private readonly logger = new Logger(ItemcodeEventInboxService.name);
 
   /**
-   * staff.deactivated 直处理载荷（契约键表 CUSTOMER_EVENT_PAYLOAD_CONTRACT；staffExtId 必填）。
-   * 2026-12-31 扩展可选键：personExtId / expertExtIds（→ StoreStaff.externalId）/ wecomUserids
-   * （→ Employee.wecomUserid）；旧载荷无这些键时行为与之前一致。
+   * staff.deactivated 直处理载荷（契约键表 CUSTOMER_EVENT_PAYLOAD_CONTRACT；shared SSOT
+   * StaffDeactivatedPayloadSchema）：staffExtId 可选，与 personExtId / expertExtIds 非空 /
+   * wecomUserids 非空至少一项（全无判非法进死信）。旧载荷（仅 staffExtId）行为不变。
    */
-  private readonly staffDeactivatedSchema = z.object({
-    staffExtId: z.number().int().positive(),
-    personExtId: z.number().int().positive().optional(),
-    expertExtIds: z.array(z.number().int().positive()).optional(),
-    wecomUserids: z.array(z.string().min(1)).optional(),
-  });
+  private readonly staffDeactivatedSchema = StaffDeactivatedPayloadSchema;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -54,6 +51,8 @@ export class ItemcodeEventInboxService {
     private readonly session: StaffSessionService,
     private readonly points: StaffPointsService,
     private readonly orgProjection: OrgProjectionService,
+    private readonly settings: SettingsService,
+    private readonly wecomApiService: WecomApiService,
   ) {}
 
   async receive(event: ItemcodeInboundEvent): Promise<InboxResult> {
@@ -153,26 +152,30 @@ export class ItemcodeEventInboxService {
       return this.deadLetter(event, `载荷不符合契约：${detail}`, rowId);
     }
 
-    // M3-R staff.deactivated 直处理（不走规则表）：按 staffExtId 标停用 +
-    // 清 60 秒影子缓存（即时失效）+ exchange 侧停用拒绝（StaffSessionService）；
+    // M3-R staff.deactivated 直处理（不走规则表）：有 staffExtId 时按 staffExtId 标停用 +
+    // 清 60 秒影子缓存（即时失效）+ exchange 侧停用拒绝（StaffSessionService）；无 staffExtId
+    // 时（纯 admin/expert 无 staff_staff 的人员离职）跳过 StaffAccount 停用，仅停用关联身份。
     // 载荷带扩展键时同步停用关联 StoreStaff / Employee（只停用身份，
     // 不迁移 ChannelBinding/Contact/AdvisorAssignment/CopilotTask/分账/积分，
-    // 迁移仍由管理端离职交接人工执行）。
+    // 迁移仍由管理端离职交接人工执行）；停用 Employee 后 best-effort 清理其企微个人码（emp_/ap_）。
     // 载荷解析失败进死信并写明原因（终态 4xx，中台不重试）。
     if (event.type === OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED) {
       const parsedDeactivation = this.staffDeactivatedSchema.safeParse(parsedPayload.data);
       if (!parsedDeactivation.success) {
         return this.deadLetter(
           event,
-          `停用事件缺 staffExtId：${parsedDeactivation.error.issues[0]?.message ?? 'unknown'}`,
+          `停用事件载荷不合法：${parsedDeactivation.error.issues[0]?.message ?? 'unknown'}`,
           rowId,
         );
       }
       const deactivation = parsedDeactivation.data;
       let storeStaffDeactivated = 0;
       let employeeDeactivated = 0;
+      let personalLiveCodesDisabled = 0;
       try {
-        await this.session.deactivateByStaffExtId(deactivation.staffExtId);
+        if (deactivation.staffExtId != null) {
+          await this.session.deactivateByStaffExtId(deactivation.staffExtId);
+        }
         const related = await this.deactivateRelatedIdentities({
           personExtId: deactivation.personExtId,
           expertExtIds: deactivation.expertExtIds,
@@ -180,6 +183,10 @@ export class ItemcodeEventInboxService {
         });
         storeStaffDeactivated = related.storeStaffCount;
         employeeDeactivated = related.employeeCount;
+        // best-effort：内部吞错只 warn，绝不影响事件处理结果
+        personalLiveCodesDisabled = await this.cleanupEmployeePersonalLiveCodes(
+          related.deactivatedWecomUserids,
+        );
       } catch (err) {
         const message = (err as Error).message;
         await this.prisma.itemcodeEvent.update({
@@ -193,7 +200,7 @@ export class ItemcodeEventInboxService {
         data: { status: 'PROCESSED', processedAt: new Date() },
       });
       this.logger.log(
-        `itemcode 事件处理完成: eventId=${event.eventId} type=${event.type} → DEACTIVATED storeStaff=${storeStaffDeactivated} employee=${employeeDeactivated}`,
+        `itemcode 事件处理完成: eventId=${event.eventId} type=${event.type} → DEACTIVATED staffExtId=${deactivation.staffExtId ?? '-'} storeStaff=${storeStaffDeactivated} employee=${employeeDeactivated} personalLiveCodes=${personalLiveCodesDisabled}`,
       );
       return { status: 'processed', outcome: 'DEACTIVATED' };
     }
@@ -304,14 +311,20 @@ export class ItemcodeEventInboxService {
   /**
    * 停用事件扩展键：同步停用关联 StoreStaff / Employee（updateMany 幂等，只更新仍 active 的行）。
    * 只改 isActive，不触碰 ChannelBinding / Contact.owner / AdvisorAssignment / CopilotTask / 分账 / 积分。
+   * 返回本轮新停用的 Employee 的 wecomUserid 列表，供个人活码清理使用。
    */
   private async deactivateRelatedIdentities(input: {
     personExtId?: number;
     expertExtIds?: number[];
     wecomUserids?: string[];
-  }): Promise<{ storeStaffCount: number; employeeCount: number }> {
+  }): Promise<{
+    storeStaffCount: number;
+    employeeCount: number;
+    deactivatedWecomUserids: string[];
+  }> {
     let storeStaffCount = 0;
     let employeeCount = 0;
+    let deactivatedWecomUserids: string[] = [];
 
     const storeStaffOr: Prisma.StoreStaffWhereInput[] = [];
     if (input.expertExtIds?.length) {
@@ -336,11 +349,17 @@ export class ItemcodeEventInboxService {
       employeeOr.push({ personExtId: input.personExtId });
     }
     if (employeeOr.length > 0) {
+      // 先取即将停用的 Employee（带 wecomUserid），再 updateMany（幂等重放时已停用行不再命中 → 不重复清理）
+      const targets = await this.prisma.employee.findMany({
+        where: { isActive: true, OR: employeeOr },
+        select: { wecomUserid: true },
+      });
       const res = await this.prisma.employee.updateMany({
         where: { isActive: true, OR: employeeOr },
         data: { isActive: false },
       });
       employeeCount = res.count;
+      deactivatedWecomUserids = targets.map((t) => t.wecomUserid);
     }
 
     if (storeStaffCount > 0 || employeeCount > 0) {
@@ -348,7 +367,84 @@ export class ItemcodeEventInboxService {
         `staff.deactivated 同步停用关联身份: storeStaff=${storeStaffCount} employee=${employeeCount}（不自动迁移客户/任务/绑定，请走管理端离职交接）`,
       );
     }
-    return { storeStaffCount, employeeCount };
+    return { storeStaffCount, employeeCount, deactivatedWecomUserids };
+  }
+
+  /**
+   * 停用 Employee 后清理其企微个人「联系我」活码（best-effort，不抛错、不影响事件处理结果）：
+   * - 只匹配 state 以 emp_ / ap_ 开头的个人码（lc_/kf_ 等门店/企微活码不动）、
+   *   memberUserids 含该成员、status=ACTIVE；
+   * - 逐一调 delContactWay 删企微侧配置，成功后 LiveCode.status 置 DISABLED；
+   * - 企微凭据缺失 / 无 configId / mock 形态 configId（seed、测试/演示假 id）跳过企微调用，
+   *   仅本地停用（对齐 LiveCodeService.setStatus 降级口径）；
+   * - 删除失败只 warn 并保留 ACTIVE，不抛错、不阻断事件；
+   * - 不清 Employee.contactWayConfigId / pluginConfigId / qrUrl（保留审计/回查）。
+   */
+  private async cleanupEmployeePersonalLiveCodes(wecomUserids: string[]): Promise<number> {
+    const userids = [
+      ...new Set(wecomUserids.filter((id) => typeof id === 'string' && id.trim().length > 0)),
+    ];
+    if (userids.length === 0) return 0;
+
+    let disabled = 0;
+    try {
+      const corpId = this.settings.get('WX_WORK_CORP_ID') ?? '';
+      const secret = this.settings.get('WX_WORK_SECRET') ?? '';
+      const hasCredential = Boolean(corpId && secret);
+      let accessToken: string | null = null;
+
+      for (const userid of userids) {
+        const codes = await this.prisma.liveCode.findMany({
+          where: {
+            status: 'ACTIVE',
+            memberUserids: { array_contains: [userid] },
+            OR: [{ state: { startsWith: 'emp_' } }, { state: { startsWith: 'ap_' } }],
+          },
+          select: { id: true, state: true, contactWayConfigId: true },
+        });
+        for (const code of codes) {
+          const configId = code.contactWayConfigId ?? '';
+          // 无凭据 / 无 configId / mock 假 id → 跳过企微 API，仅本地停用（防 41044 与本地开发报错）
+          if (!hasCredential || !configId || configId.startsWith('mock_')) {
+            const reason = !hasCredential
+              ? '企微凭据未配置'
+              : !configId
+                ? '无 config_id'
+                : 'mock config_id';
+            this.logger.warn(
+              `离职员工个人活码跳过企微删除（${reason}），仅本地停用: userid=${userid} state=${code.state} config_id=${configId || '-'}`,
+            );
+            await this.prisma.liveCode.update({
+              where: { id: code.id },
+              data: { status: 'DISABLED' },
+            });
+            disabled++;
+            continue;
+          }
+          try {
+            accessToken ??= await this.wecomApiService.getAccessToken(corpId, secret);
+            await this.wecomApiService.delContactWay(accessToken, configId);
+            await this.prisma.liveCode.update({
+              where: { id: code.id },
+              data: { status: 'DISABLED' },
+            });
+            disabled++;
+          } catch (err) {
+            this.logger.warn(
+              `离职员工个人活码删除失败（保留 ACTIVE，不阻断事件）: userid=${userid} state=${code.state} config_id=${configId}: ${(err as Error).message}`,
+            );
+          }
+        }
+      }
+    } catch (err) {
+      this.logger.warn(`离职员工个人活码清理异常（不影响停用结果）: ${(err as Error).message}`);
+    }
+    if (disabled > 0) {
+      this.logger.log(
+        `离职员工个人活码清理完成: userids=${userids.join(',')} disabled=${disabled}`,
+      );
+    }
+    return disabled;
   }
 
   private async deadLetter(

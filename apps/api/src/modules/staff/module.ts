@@ -4,6 +4,7 @@ import { ContactMemoryModule } from '../contact-memory/contact-memory.module';
 import { ServiceDeskModule } from '../service-desk/module';
 import { PointsModule } from '../points/module';
 import { SettlementModule } from '../settlement/settlement.module';
+import { WecomModule } from '../wecom/module';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
 import { AsrConfigService } from '../../shared/services/asr-config.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
@@ -83,6 +84,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     ServiceDeskModule,
     PointsModule, // D5-B 员工钱包兑换：StaffPointsService 注入 GiftService（PointsModule 无环、export GiftService）
     SettlementModule, // StaffStoreVisitService 到店券核销同事务落分账流水
+    WecomModule, // staff.deactivated 停用 Employee 后清理企微个人码（WecomApiService.delContactWay）
   ],
   controllers: [
     StaffAuthController,

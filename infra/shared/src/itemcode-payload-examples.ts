@@ -152,9 +152,11 @@ export const ITEMCODE_EVENT_PAYLOAD_EXAMPLES: Record<string, Record<string, unkn
   },
   [OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]: {
     brandId: 1,
+    // 可选：纯 admin/expert（无 staff_staff）的离职事件不带 staffExtId，仅带下方身份键
     staffExtId: 301,
     phone: '13700000001',
-    // 2026-12-31 可选扩展键（旧载荷仅 brandId/staffExtId/phone 仍合法）
+    // 2026-12-31 可选扩展键（旧载荷仅 brandId/staffExtId/phone 仍合法；无 staffExtId 时
+    // personExtId / expertExtIds 非空 / wecomUserids 非空 至少一项）
     personExtId: 501,
     expertExtIds: [301],
     wecomUserids: ['wx_emp_301'],
