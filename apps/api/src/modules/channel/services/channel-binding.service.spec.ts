@@ -33,6 +33,7 @@ function bindingView(overrides: Record<string, any> = {}) {
       id: 'st1',
       name: '美容师甲',
       phone: '13800000001',
+      storeId: 's1',
       employee: { avatar: 'images/employee/e1.jpg', title: '资深美容师' },
     },
     ...overrides,
@@ -73,6 +74,7 @@ const activeCurrent = {
   storeId: 's1',
   storeStaffId: 'st1',
   store: { id: 's1', status: 'ACTIVE', deletedAt: null },
+  storeStaff: { storeId: 's1' },
 };
 
 describe('ChannelBindingService.getMine', () => {
@@ -139,7 +141,13 @@ describe('ChannelBindingService.getMine', () => {
   it('美容师未配对 Employee：avatar/title 为 null', async () => {
     ctx.channelBinding.findFirst.mockResolvedValue(
       bindingView({
-        storeStaff: { id: 'st1', name: '美容师甲', phone: '13800000001', employee: null },
+        storeStaff: {
+          id: 'st1',
+          name: '美容师甲',
+          phone: '13800000001',
+          storeId: 's1',
+          employee: null,
+        },
       }),
     );
 
@@ -237,6 +245,38 @@ describe('ChannelBindingService.getMine', () => {
 
     expect(result).toEqual({ acknowledged: false });
   });
+
+  it('跨店错配：binding.storeId 非空且 storeStaff.storeId 不同 → 美容师按 null 返回（不展示错配美容师）', async () => {
+    ctx.channelBinding.findFirst.mockResolvedValue(
+      bindingView({
+        storeId: 's1',
+        storeStaff: {
+          id: 'st1',
+          name: '美容师甲',
+          phone: '13800000001',
+          storeId: 's-other',
+          employee: { avatar: 'images/employee/e1.jpg', title: '资深美容师' },
+        },
+      }),
+    );
+    ctx.channelBinding.count.mockResolvedValue(2);
+
+    const result = await ctx.service.getMine('u1');
+
+    expect(result.binding?.storeStaff).toBeNull();
+    expect(result.binding?.storeStaffId).toBeNull();
+    expect((result.binding as any)?.staffWecomAdded).toBe(false);
+    // 查询必须带出 storeStaff.storeId 用于同店比较
+    expect(ctx.channelBinding.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          storeStaff: expect.objectContaining({
+            select: expect.objectContaining({ storeId: true }),
+          }),
+        }),
+      }),
+    );
+  });
 });
 
 describe('ChannelBindingService.rebind', () => {
@@ -245,7 +285,7 @@ describe('ChannelBindingService.rebind', () => {
     ctx = createCtx();
   });
 
-  it('换绑成功：旧行 REPLACED + replacedById 审计链，新行继承美容师', async () => {
+  it('换绑成功（跨店）：旧行 REPLACED + replacedById 审计链，不属于目标门店的美容师清空', async () => {
     ctx.channelBinding.findFirst
       .mockResolvedValueOnce(activeCurrent)
       .mockResolvedValueOnce(bindingView({ id: 'b-new', storeId: 's2' }));
@@ -266,7 +306,8 @@ describe('ChannelBindingService.rebind', () => {
     expect(createData).toMatchObject({
       userId: 'u1',
       storeId: 's2',
-      storeStaffId: 'st1', // 换店不清除美容师
+      storeStaffId: null, // 美容师属门店 s1，不属于目标门店 s2 → 清空
+      staffWecomAddedAt: null,
       dealerExternalId: 7,
       source: 'STORE_CLAIM',
       status: 'ACTIVE',
@@ -281,6 +322,7 @@ describe('ChannelBindingService.rebind', () => {
         userId: 'u1',
         payload: expect.objectContaining({
           storeId: 's2',
+          storeStaffId: undefined,
           previousBindingId: 'b1',
           source: 'STORE_CLAIM',
         }),
@@ -388,6 +430,60 @@ describe('ChannelBindingService.rebind', () => {
       }),
     );
   });
+
+  it('换绑（美容师属于目标门店）：保留美容师槽位与企微加好友确认时刻', async () => {
+    const addedAt = new Date('2026-12-05T10:00:00Z');
+    ctx.channelBinding.findFirst
+      .mockResolvedValueOnce({
+        ...activeCurrent,
+        staffWecomAddedAt: addedAt,
+        storeStaff: { storeId: 's2' },
+      })
+      .mockResolvedValueOnce(bindingView({ id: 'b-new', storeId: 's2' }));
+    ctx.store.findUnique.mockResolvedValue({
+      id: 's2',
+      status: 'ACTIVE',
+      deletedAt: null,
+      dealer: { externalId: 7 },
+    });
+
+    await ctx.service.rebind('u1', 's2');
+
+    expect(ctx.channelBinding.create.mock.calls[0][0].data).toMatchObject({
+      storeId: 's2',
+      storeStaffId: 'st1',
+      staffWecomAddedAt: addedAt,
+    });
+    expect(ctx.events.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'channel.store_bound',
+        payload: expect.objectContaining({ storeId: 's2', storeStaffId: 'st1' }),
+      }),
+    );
+  });
+
+  it('换绑（美容师 storeId 为空）：视为不属于目标门店，清空美容师槽位', async () => {
+    ctx.channelBinding.findFirst
+      .mockResolvedValueOnce({
+        ...activeCurrent,
+        storeStaff: { storeId: null },
+      })
+      .mockResolvedValueOnce(bindingView({ id: 'b-new', storeId: 's2' }));
+    ctx.store.findUnique.mockResolvedValue({
+      id: 's2',
+      status: 'ACTIVE',
+      deletedAt: null,
+      dealer: { externalId: 7 },
+    });
+
+    await ctx.service.rebind('u1', 's2');
+
+    expect(ctx.channelBinding.create.mock.calls[0][0].data).toMatchObject({
+      storeId: 's2',
+      storeStaffId: null,
+      staffWecomAddedAt: null,
+    });
+  });
 });
 
 describe('ChannelBindingService.listForAdmin / historyForAdmin', () => {
@@ -411,6 +507,43 @@ describe('ChannelBindingService.listForAdmin / historyForAdmin', () => {
     expect(findArgs.take).toBe(20);
     expect(result).toMatchObject({ total: 1, page: 2, pageSize: 20, totalPages: 1 });
     expect(result.items[0]).toMatchObject({ contactNickname: null, contactPhone: null });
+  });
+
+  it('跨店防御：binding.storeId 与 storeStaff.storeId 不同时列表置空 storeStaff/storeStaffId', async () => {
+    ctx.channelBinding.findMany.mockResolvedValue([
+      {
+        id: 'b1',
+        status: 'ACTIVE',
+        userId: 'u1',
+        storeId: 's1',
+        storeStaffId: 'st1',
+        staffWecomAddedAt: new Date(),
+        storeStaff: { id: 'st1', name: '美容师甲', storeId: 's-other' },
+        user: { id: 'u1' },
+      },
+      {
+        id: 'b2',
+        status: 'ACTIVE',
+        userId: 'u2',
+        storeId: 's1',
+        storeStaffId: 'st2',
+        staffWecomAddedAt: new Date(),
+        storeStaff: { id: 'st2', name: '美容师乙', storeId: 's1' },
+        user: { id: 'u2' },
+      },
+    ]);
+    ctx.channelBinding.count.mockResolvedValue(2);
+
+    const result = await ctx.service.listForAdmin({ page: 1, pageSize: 10 });
+
+    const cross = result.items.find((i: any) => i.id === 'b1');
+    expect(cross.storeStaff).toBeNull();
+    expect(cross.storeStaffId).toBeNull();
+    expect(cross.staffWecomAdded).toBe(false);
+    const same = result.items.find((i: any) => i.id === 'b2');
+    expect(same.storeStaff).toMatchObject({ id: 'st2', storeId: 's1' });
+    expect(same.storeStaffId).toBe('st2');
+    expect(same.staffWecomAdded).toBe(true);
   });
 
   it('列表行附带 Contact 企微资料回退（contactNickname/contactPhone，同用户多条取最近非空）', async () => {
@@ -783,6 +916,45 @@ describe('ChannelBindingService.applyWecomAdd（活码加好友）', () => {
       expect.objectContaining({ data: expect.objectContaining({ storeId: expect.anything() }) }),
     );
   });
+
+  it('跨店且换绑次数已用完：跳过覆盖、不改门店，只发 switch_skipped 审计（不发 beautician_bound）', async () => {
+    mockPairedStaff(); // 美容师 st1 属门店 s1
+    ctx.channelBinding.findFirst.mockResolvedValue({
+      id: 'b1',
+      storeId: 's-other',
+      storeStaffId: 'st-old',
+    });
+    ctx.channelBinding.count.mockResolvedValue(2); // 12 个月内已用满
+
+    await ctx.service.applyWecomAdd({ externalUserId: 'woExt1', ownerWecomUserid: 'empWecom1' });
+
+    expect(ctx.channelBinding.updateMany).not.toHaveBeenCalled();
+    expect(ctx.channelBinding.create).not.toHaveBeenCalled();
+    expect(ctx.events.emit).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'channel.beautician_bound' }),
+    );
+  });
+
+  it('跨店：美容师 storeId 为空且 binding 已有门店 → 视为不同店跳过', async () => {
+    ctx.employee.findUnique.mockResolvedValue({ id: 'e1', isActive: true });
+    ctx.storeStaff.findFirst.mockResolvedValue({
+      id: 'st1',
+      name: '美容师甲',
+      storeId: null,
+      store: null,
+    });
+    ctx.contact.findFirst.mockResolvedValue({ id: 'c1', userId: 'u1' });
+    ctx.channelBinding.findFirst.mockResolvedValue({
+      id: 'b1',
+      storeId: 's-other',
+      storeStaffId: 'st-old',
+    });
+
+    await ctx.service.applyWecomAdd({ externalUserId: 'woExt1', ownerWecomUserid: 'empWecom1' });
+
+    expect(ctx.channelBinding.updateMany).not.toHaveBeenCalled();
+    expect(ctx.events.emit).not.toHaveBeenCalled();
+  });
 });
 
 describe('ChannelBindingService.applyWecomAdd 跨店随美容师切换（方案 C）', () => {
@@ -939,7 +1111,7 @@ describe('ChannelBindingService.applyWecomAdd 跨店随美容师切换（方案 
     );
   });
 
-  it('新美容师无可用门店（staffRef.storeId=null）：不跨店切换，只覆盖美容师且保留原门店', async () => {
+  it('新美容师门店不可用且跨店（staffRef.storeId=null，美容师属 s1，原门店 s-old）：不跨店切换也不写入（同店不变量）', async () => {
     ctx.employee.findUnique.mockResolvedValue({ id: 'e1', isActive: true });
     ctx.storeStaff.findFirst.mockResolvedValue({
       id: 'st1',
@@ -959,20 +1131,8 @@ describe('ChannelBindingService.applyWecomAdd 跨店随美容师切换（方案 
 
     expect(ctx.channelBinding.count).not.toHaveBeenCalled();
     expect(ctx.channelBinding.create).not.toHaveBeenCalled();
-    expect(ctx.channelBinding.updateMany).toHaveBeenCalledWith({
-      where: {
-        id: 'b1',
-        status: 'ACTIVE',
-        OR: [{ storeStaffId: null }, { storeStaffId: { not: 'st1' } }, { staffWecomAddedAt: null }],
-      },
-      data: { storeStaffId: 'st1', staffWecomAddedAt: expect.any(Date) },
-    });
-    expect(ctx.events.emit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'channel.beautician_bound',
-        payload: expect.objectContaining({ storeId: 's-old', storeStaffId: 'st1' }),
-      }),
-    );
+    expect(ctx.channelBinding.updateMany).not.toHaveBeenCalled();
+    expect(ctx.events.emit).not.toHaveBeenCalled();
   });
 
   it('并发 P2002：另一条回调已切到同一目标门店+美容师 → 重查后幂等收敛，不抛错不重复发事件', async () => {
@@ -1306,7 +1466,7 @@ describe('ChannelBindingService.inheritFromReferrer（商品分享归属继承�
     expect(res).toEqual({ inherited: false, reason: 'CONFLICT' });
   });
 
-  it('rebind 保留原 staffWecomAddedAt（企微加好友确认时刻不因换店丢失）', async () => {
+  it('rebind 保留原 staffWecomAddedAt（同店美容师：企微加好友确认时刻不因换店丢失）', async () => {
     const addedAt = new Date('2026-12-05T10:00:00Z');
     ctx.channelBinding.findFirst
       .mockResolvedValueOnce({
@@ -1315,6 +1475,7 @@ describe('ChannelBindingService.inheritFromReferrer（商品分享归属继承�
         storeStaffId: 'st1',
         staffWecomAddedAt: addedAt,
         store: { id: 's1', status: 'ACTIVE', deletedAt: null },
+        storeStaff: { storeId: 's2' },
       })
       .mockResolvedValueOnce(bindingView({ storeId: 's2', staffWecomAddedAt: addedAt }));
     ctx.store.findUnique.mockResolvedValue({

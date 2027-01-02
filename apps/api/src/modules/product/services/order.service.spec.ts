@@ -2173,7 +2173,7 @@ describe('OrderService 订单成交归属快照与分账预留字段', () => {
         storeId: 'st_1',
         dealerExternalId: 2001,
         store: { id: 'st_1', externalId: 1001, dealer: { externalId: 2001 } },
-        storeStaff: { externalId: 3001, isActive: true },
+        storeStaff: { externalId: 3001, isActive: true, storeId: 'st_1' },
       },
     };
     const { service, tx, createdOrders } = createAttributionCtx();
@@ -2203,7 +2203,7 @@ describe('OrderService 订单成交归属快照与分账预留字段', () => {
       storeId: 'st_2',
       dealerExternalId: 2002,
       store: { id: 'st_2', externalId: 1002, dealer: { externalId: 2002 } },
-      storeStaff: { externalId: 3002, isActive: true },
+      storeStaff: { externalId: 3002, isActive: true, storeId: 'st_2' },
     };
     await service.createMiniappOrder({
       userId: 'u1',
@@ -2255,7 +2255,7 @@ describe('OrderService 订单成交归属快照与分账预留字段', () => {
         storeId: 'st_kf',
         dealerExternalId: null,
         store: { id: 'st_kf', externalId: 1101, dealer: { externalId: 2101 } },
-        storeStaff: { externalId: 3101, isActive: true },
+        storeStaff: { externalId: 3101, isActive: true, storeId: 'st_kf' },
       },
     });
 
@@ -2291,7 +2291,7 @@ describe('OrderService 订单成交归属快照与分账预留字段', () => {
         storeId: 'st_direct',
         dealerExternalId: 2201,
         store: { id: 'st_direct', externalId: 1201, dealer: { externalId: 2201 } },
-        storeStaff: { externalId: 3201, isActive: true },
+        storeStaff: { externalId: 3201, isActive: true, storeId: 'st_direct' },
       },
     });
 
@@ -2394,7 +2394,7 @@ describe('OrderService 下单分享归属继承与 syncFromWechatIfNeeded 完单
           storeId: 'store_a',
           dealerExternalId: 2001,
           store: { id: 'store_a', externalId: 1001, dealer: { externalId: 2001 } },
-          storeStaff: { externalId: 3001, isActive: true },
+          storeStaff: { externalId: 3001, isActive: true, storeId: 'store_a' },
         };
         return { inherited: true, bindingId: 'b_new', storeId: 'store_a', storeStaffId: 'st_a' };
       }),

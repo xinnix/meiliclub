@@ -308,7 +308,7 @@ describe('MallService 订单', () => {
         storeId: 'st_kf',
         dealerExternalId: 2501,
         store: { id: 'st_kf', externalId: 1501, dealer: { externalId: 2501 } },
-        storeStaff: { externalId: 3501, isActive: true },
+        storeStaff: { externalId: 3501, isActive: true, storeId: 'st_kf' },
       })),
     };
     ctx.order.findUnique = vi.fn(async () => ({
@@ -345,13 +345,49 @@ describe('MallService 订单', () => {
     });
   });
 
-  it('claim：STORE 单认领后绝不覆盖已冻结门店/经销商，仅空写补全美容师', async () => {
+  it('claim：STORE 单认领后不覆盖已冻结门店/经销商；跨店美容师不补写', async () => {
     ctx.prisma.channelBinding = {
       findFirst: vi.fn(async () => ({
         storeId: 'st_other',
         dealerExternalId: 9999,
         store: { id: 'st_other', externalId: 8888, dealer: { externalId: 9999 } },
-        storeStaff: { externalId: 3601, isActive: true },
+        storeStaff: { externalId: 3601, isActive: true, storeId: 'st_other' },
+      })),
+    };
+    ctx.order.findUnique = vi.fn(async () => ({
+      id: 'o2',
+      orderNo: 'WS_STORE',
+      source: 'STORE',
+      contactId: null,
+      userId: null,
+      status: 'PENDING',
+      storeId: 'st_pos',
+      attributionStoreId: 'st_pos',
+      storeExternalId: 1601,
+      dealerExternalId: 2601,
+      beauticianExternalId: null,
+      product: {},
+    }));
+
+    const res: any = await ctx.service.claimOrder('u1', 'WS_STORE');
+
+    expect(ctx.order.update).not.toHaveBeenCalled();
+    expect(res).toMatchObject({
+      userId: 'u1',
+      attributionStoreId: 'st_pos',
+      storeExternalId: 1601,
+      dealerExternalId: 2601,
+      beauticianExternalId: null,
+    });
+  });
+
+  it('claim：STORE 单认领后同店美容师空写补全', async () => {
+    ctx.prisma.channelBinding = {
+      findFirst: vi.fn(async () => ({
+        storeId: 'st_pos',
+        dealerExternalId: 9999,
+        store: { id: 'st_pos', externalId: 1601, dealer: { externalId: 2601 } },
+        storeStaff: { externalId: 3601, isActive: true, storeId: 'st_pos' },
       })),
     };
     ctx.order.findUnique = vi.fn(async () => ({

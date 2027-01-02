@@ -79,6 +79,7 @@ export class ChannelBindingService {
             name: true,
             phone: true,
             employeeId: true,
+            storeId: true,
             // 配对 Employee 的展示字段（首页/门店页头像与职务）；未配对为 null
             employee: {
               select: { id: true, avatar: true, title: true, wecomUserid: true, isActive: true },
@@ -142,6 +143,7 @@ export class ChannelBindingService {
         storeStaffId: true,
         staffWecomAddedAt: true,
         store: { select: { id: true, status: true, deletedAt: true } },
+        storeStaff: { select: { storeId: true } },
       },
     });
     if (!current) {
@@ -180,6 +182,12 @@ export class ChannelBindingService {
       });
     }
 
+    // 防人店错配：换店后美容师仍须属于目标门店（含 storeId 为空视为不属于），否则清空美容师槽位
+    const keepStaff =
+      current.storeStaffId != null && current.storeStaff?.storeId === targetStore.id;
+    const nextStoreStaffId = keepStaff ? current.storeStaffId : null;
+    const nextStaffWecomAddedAt = keepStaff ? (current.staffWecomAddedAt ?? null) : null;
+
     let created: { id: string };
     try {
       created = await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
@@ -200,9 +208,9 @@ export class ChannelBindingService {
           data: {
             userId,
             storeId: targetStore.id,
-            // 换店不清除美容师（人的关系由企微好友承载），同步保留企微加好友确认时刻
-            storeStaffId: current.storeStaffId,
-            staffWecomAddedAt: current.staffWecomAddedAt ?? null,
+            // 同店美容师保留（人的关系由企微好友承载）；跨店美容师清空，避免人店错配
+            storeStaffId: nextStoreStaffId,
+            staffWecomAddedAt: nextStaffWecomAddedAt,
             dealerExternalId: targetStore.dealer?.externalId ?? null,
             source,
             status: 'ACTIVE',
@@ -235,7 +243,7 @@ export class ChannelBindingService {
       payload: {
         bindingId: created.id,
         storeId: targetStore.id,
-        storeStaffId: current.storeStaffId ?? undefined,
+        storeStaffId: nextStoreStaffId ?? undefined,
         source,
         previousBindingId: current.id,
       },
@@ -295,9 +303,12 @@ export class ChannelBindingService {
     return {
       items: items.map((item) => {
         const contact = contactByUser.get(item.userId);
+        const staffVisible = this.isStoreStaffInBindingStore(item);
         return {
           ...item,
-          staffWecomAdded: Boolean(item.storeStaffId && item.staffWecomAddedAt),
+          storeStaffId: staffVisible ? item.storeStaffId : null,
+          storeStaff: staffVisible ? item.storeStaff : null,
+          staffWecomAdded: Boolean(staffVisible && item.storeStaffId && item.staffWecomAddedAt),
           contactNickname: contact?.nickname ?? null,
           contactPhone: contact?.phone ?? null,
         };
@@ -598,7 +609,7 @@ export class ChannelBindingService {
       orderBy: { createdAt: 'desc' },
       include: {
         store: { select: { id: true, name: true, status: true } },
-        storeStaff: { select: { id: true, name: true } },
+        storeStaff: { select: { id: true, name: true, storeId: true } },
       },
     });
 
@@ -619,11 +630,16 @@ export class ChannelBindingService {
       : [];
     const nextById = new Map(nextRows.map((row) => [row.id, row]));
 
-    return items.map((item) => ({
-      ...item,
-      staffWecomAdded: Boolean(item.storeStaffId && item.staffWecomAddedAt),
-      replacedBy: item.replacedById ? (nextById.get(item.replacedById) ?? null) : null,
-    }));
+    return items.map((item) => {
+      const staffVisible = this.isStoreStaffInBindingStore(item);
+      return {
+        ...item,
+        storeStaffId: staffVisible ? item.storeStaffId : null,
+        storeStaff: staffVisible ? item.storeStaff : null,
+        staffWecomAdded: Boolean(staffVisible && item.storeStaffId && item.staffWecomAddedAt),
+        replacedBy: item.replacedById ? (nextById.get(item.replacedById) ?? null) : null,
+      };
+    });
   }
 
   /**
@@ -687,6 +703,7 @@ export class ChannelBindingService {
     }
 
     const storeUsable = !!staff.store && this.isStoreUsable(staff.store);
+    const staffStoreId = (staff.store?.id ?? staff.storeId ?? null) as string | null;
     const staffRef = {
       id: staff.id as string,
       // 加好友发生在选店前时允许只有人；门店停用/未同步则不落门店
@@ -753,6 +770,7 @@ export class ChannelBindingService {
               contactId: contact.id,
               externalUserId,
               storeStaffId: staffRef.id,
+              staffStoreId,
               employeeId: employee.id,
               backfilledStore,
             });
@@ -774,6 +792,7 @@ export class ChannelBindingService {
       contactId: contact.id,
       externalUserId,
       storeStaffId: staffRef.id,
+      staffStoreId,
       employeeId: employee.id,
       backfilledStore,
     });
@@ -1174,10 +1193,20 @@ export class ChannelBindingService {
       contactId: string;
       externalUserId: string;
       storeStaffId: string;
+      /** 新美容师所属门店 id（storeId 为空视为无门店/跨店） */
+      staffStoreId: string | null;
       employeeId: string;
       backfilledStore: boolean;
     },
   ): Promise<void> {
+    // 防人店错配：已有门店槽位时，只接受属于该门店的美容师；跨店直接跳过（不改门店槽位、不发事件）
+    if (active.storeId != null && input.staffStoreId !== active.storeId) {
+      this.logger.warn(
+        `美容师绑定跳过（跨店）: user=${input.userId} staffId=${input.storeStaffId} staffStoreId=${input.staffStoreId ?? 'null'} bindingStoreId=${active.storeId} binding=${active.id}`,
+      );
+      return;
+    }
+
     // 幂等：同一好友事件重复（企微 5s 重试）且已确认企微加好友才早退；
     // 若先前是分享继承（staffWecomAddedAt == null），用户实际加企微后必须补写确认时刻并发事件
     if (active.storeStaffId === input.storeStaffId && active.staffWecomAddedAt != null) return;
@@ -1256,12 +1285,27 @@ export class ChannelBindingService {
     return store.status === 'ACTIVE' && !store.deletedAt;
   }
 
+  /**
+   * 绑定展示的美容师是否属于绑定门店：跨店（binding.storeId 非空且美容师 storeId 不同/为空）视为错配，
+   * 展示层按 null 返回。美容师-only 行（binding.storeId 为空）无门店可比，不隐藏。
+   */
+  private isStoreStaffInBindingStore(binding: {
+    storeId?: string | null;
+    storeStaff?: { storeId?: string | null } | null;
+  }): boolean {
+    if (!binding.storeStaff) return true;
+    if (!binding.storeId) return true;
+    return binding.storeStaff.storeId === binding.storeId;
+  }
+
   private toView(binding: any) {
-    const staffWecomAdded = Boolean(binding.storeStaffId && binding.staffWecomAddedAt);
+    const staffVisible = this.isStoreStaffInBindingStore(binding);
+    const storeStaffId = staffVisible ? binding.storeStaffId : null;
+    const staffWecomAdded = Boolean(storeStaffId && binding.staffWecomAddedAt);
     return {
       id: binding.id,
       storeId: binding.storeId,
-      storeStaffId: binding.storeStaffId,
+      storeStaffId,
       dealerExternalId: binding.dealerExternalId,
       source: binding.source,
       status: binding.status,
@@ -1285,16 +1329,17 @@ export class ChannelBindingService {
             liveCode: binding.store.liveCode ?? null,
           }
         : null,
-      storeStaff: binding.storeStaff
-        ? {
-            id: binding.storeStaff.id,
-            name: binding.storeStaff.name,
-            phone: binding.storeStaff.phone,
-            employeeId: binding.storeStaff.employee?.id ?? binding.storeStaff.employeeId ?? null,
-            avatar: binding.storeStaff.employee?.avatar ?? null,
-            title: binding.storeStaff.employee?.title ?? null,
-          }
-        : null,
+      storeStaff:
+        staffVisible && binding.storeStaff
+          ? {
+              id: binding.storeStaff.id,
+              name: binding.storeStaff.name,
+              phone: binding.storeStaff.phone,
+              employeeId: binding.storeStaff.employee?.id ?? binding.storeStaff.employeeId ?? null,
+              avatar: binding.storeStaff.employee?.avatar ?? null,
+              title: binding.storeStaff.employee?.title ?? null,
+            }
+          : null,
     };
   }
 }
