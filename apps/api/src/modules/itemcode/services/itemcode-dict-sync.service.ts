@@ -233,30 +233,69 @@ export class ItemcodeDictSyncService {
       const store = e.dealerExternalId
         ? await this.prisma.store.findUnique({ where: { externalId: e.dealerExternalId } })
         : null;
+      const targetStoreId = store?.id ?? null;
+      const incomingActive = sourceActive(e.status);
+
+      // 先查现有行再判定，避免「先写后查」丢旧门店
+      const existing = await this.prisma.storeStaff.findUnique({
+        where: { externalId: e.externalId },
+        select: { id: true, storeId: true, storeExternalId: true, storeName: true, isActive: true },
+      });
+      const storeChanged =
+        existing != null &&
+        (existing.storeId !== targetStoreId ||
+          existing.storeExternalId !== e.dealerExternalId ||
+          existing.storeName !== e.storeName);
+      // 在职美容师门店不可变：只有观察到「离职 → 再入职」才放行换店
+      const ignoreStoreChange = existing?.isActive === true && incomingActive && storeChanged;
+      const rehireWithStoreChange = existing?.isActive === false && incomingActive && storeChanged;
+
       // 人员主档批 2：字典项带 personExtId 时写入 person_ext_id（旧字典无该字段 → 保持原值不动）
       const personData = e.personExtId != null ? { personExtId: e.personExtId } : {};
       // 组织人员主数据收口 P0：字典项带 wecomUserid 时写入（旧字典无该字段 → 保持原值不动）
       const wecomData = e.wecomUserid ? { wecomUserid: e.wecomUserid } : {};
+      const storeData = ignoreStoreChange
+        ? {
+            storeId: existing.storeId,
+            storeExternalId: existing.storeExternalId,
+            storeName: existing.storeName,
+          }
+        : { storeId: targetStoreId, storeExternalId: e.dealerExternalId, storeName: e.storeName };
       const data = {
         salerCode: e.salerCode,
         name: e.name,
         phone: e.phone,
-        storeId: store?.id ?? null,
-        storeExternalId: e.dealerExternalId,
-        storeName: e.storeName,
+        ...storeData,
         status: e.status,
-        isActive: sourceActive(e.status),
+        isActive: incomingActive,
         sourceUpdatedAt: parseSourceTime(e.updateTime),
         ...personData,
         ...wecomData,
       };
+
+      if (ignoreStoreChange) {
+        this.logger.warn(
+          `在职美容师门店变更被忽略，需先离职再入职: externalId=${e.externalId} staffId=${existing.id} ` +
+            `现有门店(${existing.storeId}/${existing.storeExternalId}/${existing.storeName}) ` +
+            `→ 目标门店(${targetStoreId}/${e.dealerExternalId}/${e.storeName})`,
+        );
+      } else if (rehireWithStoreChange) {
+        this.logger.log(
+          `美容师离职后再入职换店放行: externalId=${e.externalId} staffId=${existing.id} ` +
+            `旧门店(${existing.storeId}/${existing.storeExternalId}) → 新门店(${targetStoreId}/${e.dealerExternalId})`,
+        );
+      }
+
       const staff: { id?: string } = await this.prisma.storeStaff.upsert({
         where: { externalId: e.externalId },
         create: { externalId: e.externalId, ...data },
         update: data,
       });
-      // 美容师换店后对账清理跨店 ACTIVE 绑定（不变量：美容师必须属于当前门店）
-      await this.clearCrossStoreBindings(staff?.id, store?.id ?? null);
+      // 在职跨店被忽略时旧店与绑定仍一致，不清理（否则会误清同店绑定）；
+      // 其余路径照常对账清理跨店 ACTIVE 绑定（不变量：美容师必须属于当前门店）
+      if (!ignoreStoreChange) {
+        await this.clearCrossStoreBindings(staff?.id, targetStoreId);
+      }
     }
     return items.length;
   }
